@@ -1,0 +1,9 @@
+=== Open loop (u = 0): release from rest, nonlinear vs linearization at the hanging equilibrium ===
+eig(A) = [-2.22044605e-16-2.3971994j -2.22044605e-16+2.3971994j
+ -1.11022302e-16-5.7873513j -1.11022302e-16+5.7873513j]
+release theta(0) = (0.1, 0.0): max |nonlinear - linearized| over 10 s = 0.0014 rad (1.4% of release angle), energy drift 1.2e-11 J
+release theta(0) = (1.0, 0.0): max |nonlinear - linearized| over 10 s = 1.0513 rad (105.1% of release angle), energy drift 3.6e-09 J
+
+=== Swing frequency of the whole-arm mode (spectral peak of theta_1 over 120 s) ===
+release (0.1, 0.0): nonlinear 2.41 rad/s, linearized 2.41 rad/s
+release (1.0, 0.0): nonlinear 2.25 rad/s, linearized 2.41 rad/s

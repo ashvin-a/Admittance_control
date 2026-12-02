@@ -12,7 +12,7 @@ large step |dtheta_d| = 1.221 rad: max|nl-lin|/|dtheta_d| = 3.362%, 2% settling 
 pulse [4,-2] N.m for 0.3 s: peak |e| nonlinear = 0.103 rad, max |nl - lin| = 0.0001 rad (0.1% of peak)
 
 === 3b. Static stiffness: constant tau_ext, steady-state error vs K^-1 tau_ext (nonlinear sim) ===
-theta_d=[0. 0.], tau_ext=[ 4. -2.]: e_ss = [ 0.2  -0.05], K^-1 tau_ext = [ 0.2  -0.05], |diff| = 8.3e-16, residual speed 2.0e-15
+theta_d=[0. 0.], tau_ext=[ 4. -2.]: e_ss = [ 0.2  -0.05], K^-1 tau_ext = [ 0.2  -0.05], |diff| = 8.0e-16, residual speed 2.0e-15
 theta_d=[0.5 0.5], tau_ext=[-3.  1.]: e_ss = [-0.15   0.025], K^-1 tau_ext = [-0.15   0.025], |diff| = 2.2e-15, residual speed 6.6e-15
 
 === 4. Stiffness vs damping: step dtheta_d = [0.3, -0.2] (nonlinear sim) ===

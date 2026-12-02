@@ -113,11 +113,25 @@ check("eigenvalues are +/- j sqrt(mu), mu = g(2 +/- sqrt2)",
       np.allclose(np.sort(np.abs(lam.imag)), np.sort(np.sqrt(np.repeat(mu, 2)))) and np.allclose(lam.real, 0, atol=1e-9),
       f"(+/-j{np.sqrt(mu.min()):.2f}, +/-j{np.sqrt(mu.max()):.2f})")
 
-# 4. Controllability / observability (Stage 2) ---------------------------------
+check("characteristic polynomial is s^4 + 4g s^2 + 2g^2",
+      np.allclose(np.poly(A).real, [1, 0, 4 * g, 0, 2 * g**2]))
+
+w, V = np.linalg.eig(Kg)   # K_g is similar to a symmetric matrix: real eigenpairs
+w, V = w.real, V.real
+shapes = {round(float(np.sqrt(-wi)), 2): round(float(V[1, i] / V[0, i]), 2) for i, wi in enumerate(w)}
+check("mode shapes (1, 0.41) at 2.40 rad/s and (1, -2.41) at 5.79 rad/s",
+      shapes == {2.40: 0.41, 5.79: -2.41}, f"{shapes}")
+
+# 4. Controllability / observability (Sec. III-C) -------------------------------
 Ctrb = np.hstack([np.linalg.matrix_power(A, k) @ Blin for k in range(4)])
 Obsv = np.vstack([Cy @ np.linalg.matrix_power(A, k) for k in range(4)])
 check("(A, B_lin) controllable", np.linalg.matrix_rank(Ctrb) == 4, f"(rank {np.linalg.matrix_rank(Ctrb)}/4)")
 check("(A, C_y) observable", np.linalg.matrix_rank(Obsv) == 4, f"(rank {np.linalg.matrix_rank(Obsv)}/4)")
+BAB = np.hstack([Blin, A @ Blin])
+check("[B_lin  A B_lin] = [[0, M0^-1], [M0^-1, 0]] with determinant 1",
+      np.allclose(BAB, np.block([[np.zeros((2, 2)), np.linalg.inv(M0)], [np.linalg.inv(M0), np.zeros((2, 2))]]))
+      and np.isclose(np.linalg.det(BAB), 1.0))
+check("C_y A = [0  I], so [C_y; C_y A] = I_4", np.allclose(np.vstack([Cy, Cy @ A]), np.eye(4)))
 
 # 5. Closed-loop claim (Sec. IV): K = 20 I, D = 5 I, theta_d = 0 -----------------
 K, D = 20 * np.eye(2), 5 * np.eye(2)
@@ -145,6 +159,26 @@ Mi2 = np.linalg.inv(M(th_d))
 Acl2_th = np.block([[np.zeros((2, 2)), np.eye(2)], [-Mi2 @ K, -Mi2 @ D]])
 check("A_cl formula (M_d at theta_d != 0) matches nonlinear Jacobian", np.allclose(Acl2, Acl2_th, atol=1e-5),
       f"(theta_d = {th_d}, max re(eig) = {np.linalg.eigvals(Acl2_th).real.max():.2f})")
+
+# 6. Link between the open-loop linearization and the controller (Sec. III-B, IV-C)
+#    At a held pose theta* (u* = -tau_g(theta*)), A and B_lin keep the form of Eq. (5)
+#    with M(theta*), G(theta*); the linearized impedance law is du = F dx with
+#    F = -[G_d + K, D]; and A_d + B_d F = A_cl.
+for th_d in [np.array([1.0, -0.7]), np.array([0.6, -0.4]), np.array([np.pi, 0.0])]:
+    xs_d, us_d = np.concatenate([th_d, np.zeros(2)]), -tau_g(th_d)
+    Ad_num = num_jac(lambda x: f(x, us_d), xs_d)
+    Bd_num = num_jac(lambda u: f(xs_d, u), us_d)
+    Md, Gd = M(th_d), num_jac(tau_g, th_d)
+    Ad = np.block([[np.zeros((2, 2)), np.eye(2)], [np.linalg.solve(Md, Gd), np.zeros((2, 2))]])
+    Bd = np.vstack([np.zeros((2, 2)), np.linalg.inv(Md)])
+    F_num = num_jac(lambda x: -tau_g(x[:2]) + K @ (th_d - x[:2]) - D @ x[2:], xs_d)
+    F = -np.hstack([Gd + K, D])
+    Acl_d = np.block([[np.zeros((2, 2)), np.eye(2)], [-np.linalg.solve(Md, K), -np.linalg.solve(Md, D)]])
+    check(f"theta*={np.round(th_d, 2)}: f(x*,u*)=0, (A_d, B_d) form, F = -[G_d+K, D], A_d + B_d F = A_cl, [B AB] rank 4",
+          np.allclose(f(xs_d, us_d), 0, atol=1e-12)
+          and np.allclose(Ad, Ad_num, atol=1e-5) and np.allclose(Bd, Bd_num, atol=1e-6)
+          and np.allclose(F, F_num, atol=1e-5) and np.allclose(Ad + Bd @ F, Acl_d, atol=1e-6)
+          and np.linalg.matrix_rank(np.hstack([Bd, Ad @ Bd])) == 4)
 
 print("\nALL CHECKS PASSED" if ok else "\nSOME CHECKS FAILED")
 raise SystemExit(0 if ok else 1)

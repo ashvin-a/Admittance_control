@@ -71,14 +71,14 @@ for ax, axd, (name, dth) in zip(axs, axs2[1], steps.items()):
     for j, c in enumerate([BLUE, ORANGE]):
         ax.axhline(dth[j], color=c, lw=0.8, ls=":")
         ax.plot(t, X[j], color=c, lw=2.6, label=rf"$\theta_{j+1}$ nonlinear")
-        ax.plot(t, th_lin[j], color=INK, ls="--", lw=1.0, label="linear model" if j == 0 else None)
+        ax.plot(t, th_lin[j], color=INK, ls="--", lw=1.0, label="linearized" if j == 0 else None)
         axd.plot(t, (X[j] - th_lin[j]) * 1e3, color=c, lw=1.4, label=rf"$\theta_{j+1}$")
-    ax.set_title(f"{name}: $|\\Delta\\theta_d|$ = {np.linalg.norm(dth):.2f} rad")
+    ax.set_title(rf"{name}: $\theta_d = ({dth[0]:.2f},\ {dth[1]:.2f})$ rad")
     axd.set_xlabel("time (s)")
     axd.set_xlim(0, T)
     axd.legend(loc="upper right", ncol=2)
 axs[0].set_ylabel("joint angle (rad)")
-axs2[1][0].set_ylabel("nonlinear $-$ linear (mrad)")
+axs2[1][0].set_ylabel("nonlinear $-$ linearized\n(mrad)")
 axs[0].legend(loc="center right", ncol=1)
 fig.tight_layout()
 fig.savefig("figures/stage3_step.png", bbox_inches="tight")
@@ -102,7 +102,7 @@ tt = np.array([pulse(s) for s in t])
 for j, c in enumerate([BLUE, ORANGE]):
     axs[0].plot(t, tt[:, j], color=c, label=rf"$\tau_{{ext,{j+1}}}$")
     axs[1].plot(t, X[j], color=c, lw=2.6, label=rf"$e_{j+1}$ nonlinear")
-    axs[1].plot(t, Zl[j], color=INK, ls="--", lw=1.0, label="linear model" if j == 0 else None)
+    axs[1].plot(t, Zl[j], color=INK, ls="--", lw=1.0, label="linearized" if j == 0 else None)
 axs[0].set_ylabel(r"$\tau_{ext}$ (N$\cdot$m)")
 axs[1].set_ylabel(r"error $\theta-\theta_d$ (rad)")
 axs[1].set_xlabel("time (s)")
@@ -148,8 +148,8 @@ def metrics(E, t):
 
 fig, axs = plt.subplots(1, 2, figsize=(7.2, 2.8), sharey=True)
 panels = [
-    ("Stiffness K (D = 10 fixed)", [(5, 10), (20, 10), (80, 10)], lambda k, d: f"K = {k}"),
-    ("Damping D (K = 20 fixed)", [(20, 5), (20, 10), (20, 22)], lambda k, d: f"D = {d}"),
+    ("raising $k$ ($d = 10$): faster, more overshoot", [(5, 10), (20, 10), (80, 10)], lambda k, d: f"$k$ = {k}"),
+    ("raising $d$ ($k = 20$): less overshoot, slower tail", [(20, 5), (20, 10), (20, 22)], lambda k, d: f"$d$ = {d}"),
 ]
 for ax, (title, cfgs, lab) in zip(axs, panels):
     for c, (k, d) in zip([BLUE, ORANGE, AQUA], cfgs):
@@ -163,7 +163,7 @@ for ax, (title, cfgs, lab) in zip(axs, panels):
     ax.set_xlabel("time (s)")
     ax.set_xlim(0, 12)
     ax.legend(loc="upper right")
-axs[0].set_ylabel(r"$\|e\| / \|e(0)\|$")
+axs[0].set_ylabel("distance to target\n" + r"$\|\mathbf{e}\| / \|\mathbf{e}(0)\|$")
 fig.tight_layout()
 fig.savefig("figures/stage3_sweep.png", bbox_inches="tight")
 plt.close(fig)

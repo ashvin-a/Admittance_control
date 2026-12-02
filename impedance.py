@@ -33,7 +33,7 @@ def simulate_nonlinear(x0, t_end, K, D, th_d=None, tau_ext=None, max_step=0.005)
 
 
 def linear_error_model(th_d, K, D):
-    """z = [e; edot], e = theta - theta_d.  zdot = A z + Bw tau_ext (Eq. 7)."""
+    """z = [e; edot], e = theta - theta_d.  zdot = A z + Bw tau_ext (Eq. 12, Sec. IV-C)."""
     Mi = np.linalg.inv(M(np.asarray(th_d, float)))
     A = np.block([[np.zeros((2, 2)), np.eye(2)], [-Mi @ K, -Mi @ D]])
     Bw = np.vstack([np.zeros((2, 2)), Mi])
