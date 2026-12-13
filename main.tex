@@ -360,8 +360,10 @@ we apply Lyapunov's
 theorem~\cite{ece717notes} directly with the total energy, the
 kinetic plus the potential energy relative to the hanging pose,
 \[
-\mathcal{V}(\bx)=\tfrac12\xv^{T}\bM(\xt)\xv+
-g\big[b_1(1-\cos x_1)+b_2\big(1-\cos(x_1+x_2)\big)\big],
+\begin{aligned}
+\mathcal{V}(\bx)&=\tfrac12\xv^{T}\bM(\xt)\xv\\
+&\quad+g\big[b_1(1-\cos x_1)+b_2\big(1-\cos(x_1+x_2)\big)\big],
+\end{aligned}
 \]
 on the open set $\mathcal{S}=\{\bx:|x_1|<\pi,\ |x_1+x_2|<\pi\}$, which
 contains $\bar\bx=\bzero$.
