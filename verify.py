@@ -146,10 +146,20 @@ print("eig(A + BK) =", np.sort_complex(evK), " zeta =", np.round(-evK.real / abs
 check("A + BK Hurwitz", evK.real.max() < 0)
 print("S = -(G(theta_d) + K1) =\n", d.S, " symmetric part:\n", (d.S + d.S.T) / 2)
 print("sqrt(q_th / r) = D_U / D_TH =", lqg.D_U / lqg.D_TH)
+s0 = lqg.D_U / lqg.D_TH
+devS = np.linalg.norm(d.S - s0 * np.eye(2), 2)
+print(f"||S - s0 I||_2 = {devS:.3f} N m/rad = {devS / s0:.4f} s0 (s0 = {s0:g});  "
+      f"singular values of S = {np.linalg.svd(d.S, compute_uv=False)}")
+check("(O2) tolerance ||S - s0 I||_2 <= 0.05 s0", devS <= 0.05 * s0)
 
 print("\n=== Kalman filter (Sec. V-C) ===")
 print("V = ", lqg.V_N, "I,  W = diag(0_4, q_w I) with q_w =", lqg.Q_W, " ratio", lqg.Q_W / lqg.V_N)
 print("L =\n", d.L)
+Wk = np.zeros((6, 6)); Wk[4:, 4:] = lqg.Q_W * np.eye(2)          # W >= 0 (only PSD)
+Lk, Po = lqg.kalman(d.Aa, d.Ca, Wk, lqg.V_N * np.eye(2))
+evPo = np.linalg.eigvalsh((Po + Po.T) / 2)
+print(f"eig(P_o) from {evPo.min():.2e} to {evPo.max():.2e}")
+check("Kalman: P_o > 0 although W is only PSD", evPo.min() > 0 and np.allclose(Lk, d.L))
 evL = np.linalg.eigvals(d.Aa + d.L @ d.Ca)
 print("eig(Aa + L Ca) =", np.sort_complex(evL))
 check("Aa + L Ca Hurwitz", evL.real.max() < 0)

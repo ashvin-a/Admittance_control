@@ -86,6 +86,8 @@ S = -(G(theta_d) + K1) =
  [[100.199   0.   ]
  [  0.    100.199]]
 sqrt(q_th / r) = D_U / D_TH = 100.0
+||S - s0 I||_2 = 2.883 N m/rad = 0.0288 s0 (s0 = 100);  singular values of S = [100.2403 100.2403]
+[PASS] (O2) tolerance ||S - s0 I||_2 <= 0.05 s0 
 
 === Kalman filter (Sec. V-C) ===
 V =  1e-09 I,  W = diag(0_4, q_w I) with q_w = 0.1  ratio 100000000.0
@@ -96,6 +98,8 @@ L =
  [  502.0452 -1567.1956]
  [-9999.8044   -62.5391]
  [   62.5391 -9999.8044]]
+eig(P_o) from 6.43e-09 to 1.55e-02
+[PASS] Kalman: P_o > 0 although W is only PSD 
 eig(Aa + L Ca) = [-29.7793 +0.j     -14.8891-25.7893j -14.8891+25.7893j -12.934  +0.j      -6.4676-11.2015j  -6.4676+11.2015j]
 [PASS] Aa + L Ca Hurwitz 
 

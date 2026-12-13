@@ -81,9 +81,10 @@ gravity leaves an eigenvalue at $+2.29$~s$^{-1}$, so the arm falls.
 The linearization is controllable and observable at every pose. We
 compute the state-feedback gain by the linear quadratic regulator
 (LQR) and estimate the joint velocities and the external torque with
-a Kalman filter. By the separation principle the closed-loop
-linearization is Hurwitz, so the target is a locally exponentially
-stable equilibrium of the nonlinear arm. In nonlinear simulation
+a Kalman filter. By the separation principle the Jacobian of the
+closed loop at the target is Hurwitz, so the target is a locally
+exponentially stable equilibrium of the nonlinear closed loop. In
+nonlinear simulation
 with encoder noise, a push of $(5,-3)$~N$\cdot$m deflects the joints
 by $(49.3,-31.3)$~mrad, against $(49.0,-31.3)$~mrad predicted by the
 designed stiffness.
@@ -140,7 +141,7 @@ the nonlinear model.
       % actuator torques
       \draw[tq] (-130:0.55) arc (-130:-30:0.55);
       \node[blue!70!black] at (-155:0.95) {$\tau_1$};
-      \draw[tq] ($(P1)+(110:0.5)$) arc (110:20:0.5);
+      \draw[tq] ($(P1)+(10:0.5)$) arc (10:100:0.5);
       \node[blue!70!black] at ($(P1)+(60:0.85)$) {$\tau_2$};
       % external force at the hand
       \draw[very thick,orange!80!black,->] ($(P2)+(1.1,0.0)$) -- node[above] {$\mathbf{F}$} (P2);
@@ -185,15 +186,16 @@ the hand is at shoulder height, 1.73~m from the shoulder, with the
 forearm $30^\circ$ above horizontal. Using only $\by$, we want a
 controller such that
 \begin{itemize}
-\item[(O1)] with $\bw=\bzero$, the arm at rest at $\thv_d$ (together
-with the controller's internal state) is a locally asymptotically
-stable equilibrium of the closed loop;
+\item[(O1)] with $\bw=\bzero$, the closed loop has an equilibrium in
+which the arm is at rest at the target, $\bx=(\thv_d,\bzero)$, and this
+equilibrium is locally asymptotically stable;
 \item[(O2)] the arm yields to a constant external torque
-$\bw(t)=\bar\bw$ like a spring: the closed loop, linearized at this
-equilibrium, has the equilibrium $\thv=\thv_d+\bS^{-1}\bar\bw$,
-$\thvd=\bzero$, with stiffness matrix $\bS\approx s_0\bI$,
-$s_0=100$~N$\cdot$m/rad, so that a 10~N$\cdot$m push moves a
-joint by about 0.1~rad.
+$\bw(t)=\bar\bw$ like a spring: every solution of the closed loop
+linearized at the equilibrium of (O1) converges to the rest state
+$\thv=\thv_d+\bS^{-1}\bar\bw$, $\thvd=\bzero$, where the invertible
+stiffness matrix $\bS\in\mathbb{R}^{2\times2}$ satisfies
+$\|\bS-s_0\bI\|_2\le0.05\,s_0$ with $s_0=100$~N$\cdot$m/rad. Then a
+10~N$\cdot$m push moves a joint by about 0.1~rad.
 \end{itemize}
 
 \section{Model}
@@ -290,8 +292,11 @@ Each entry of $\bc$ is a product of two velocities times
 $a_3\sin x_2$, so its partial derivatives with respect to all four
 states contain a velocity factor and vanish at $\bar\bx_v=\bzero$; for
 example,
-$\partial\bc/\partial\xv=a_3\sin x_2\begin{bsmallmatrix}-2x_4 &
--2x_3-2x_4\\ 2x_3 & 0\end{bsmallmatrix}$. What remains is
+\[
+\frac{\partial\bc}{\partial\xv}=a_3\sin x_2\begin{bmatrix}-2x_4 &
+-2x_3-2x_4\\ 2x_3 & 0\end{bmatrix}.
+\]
+What remains is
 $\partial\mathbf{h}/\partial\xt=\bG(\bar\thv)$, where
 \[
 \bG(\thv)\coloneqq\frac{\partial\tg}{\partial\thv}
@@ -328,9 +333,9 @@ feedback can provide it.
 \includegraphics[width=\columnwidth]{figures/openloop.pdf}
 \caption{Open loop: does the linearization predict the nonlinear arm?
 (a) Hanging pose with the motors off, released from rest at
-$\thv=(A,0)$; $\theta_1$ is divided by $A$, so the linearization gives
-one curve for every $A$. For $A=0.1$~rad the curves differ by at most
-1.4~mrad in 10~s; for $A=1$~rad the nonlinear arm swings more slowly.
+$\thv=(a,0)$; $\theta_1$ is divided by $a$, so the linearization gives
+one curve for every $a$. For $a=0.1$~rad the curves differ by at most
+1.4~mrad in 10~s; for $a=1$~rad the nonlinear arm swings more slowly.
 Neither decays. (b) Target pose with the constant torque $\bar\bu$,
 released 0.01~rad from $\thv_d$. The deviation
 $\delta\thv=\thv-\thv_d$ grows as $e^{2.29t}$; the difference
@@ -343,11 +348,11 @@ between the two models grows twice as fast on this log scale.}
 
 At $\bar\thv=\bzero$, $\bar\bu=\bzero$, the characteristic polynomial
 of $\bA$ is $\lambda^4+4g\lambda^2+2g^2$, with roots
-$\pm j2.40$ and $\pm j5.79$~rad/s. The four eigenvalues are distinct,
+$\pm j2.40$ and $\pm j5.79$~s$^{-1}$. The four eigenvalues are distinct,
 so $\bA$ is diagonalizable and every Jordan block is $1\times1$. Since
 all eigenvalues have zero real part, the linearization is Lyapunov
 stable but not asymptotically stable~\cite{ece717notes}: each mode
-oscillates with constant amplitude.
+oscillates with constant amplitude, at 2.40 or 5.79~rad/s.
 
 This does not settle the stability of the nonlinear arm. We use the
 following linearization theorem, stated in~\cite{ece717notes} with the
@@ -382,9 +387,11 @@ With $\partial\mathcal{U}/\partial\thv=-\tg$,
 \end{aligned}
 \]
 using $\bM\dot\bx_v=-\bc+\tg$ from~\eqref{eq:f} and
-$\dot\bM=(\partial\bM/\partial x_2)\,x_4=-a_3\sin x_2\,x_4
-\begin{bsmallmatrix}2&1\\1&0\end{bsmallmatrix}$. From the expressions
-above, $\xv^{T}\bc=-a_3\sin x_2\,x_3x_4(x_3+x_4)$ and
+\[
+\dot\bM=\frac{\partial\bM}{\partial x_2}\,x_4=-a_3x_4\sin x_2
+\begin{bmatrix}2&1\\1&0\end{bmatrix}.
+\]
+From the expressions above, $\xv^{T}\bc=-a_3\sin x_2\,x_3x_4(x_3+x_4)$ and
 also $\tfrac12\xv^{T}\dot\bM\xv=-a_3\sin x_2\,x_3x_4(x_3+x_4)$. Hence
 $\dot{\mathcal{V}}(\bx)=0$ for every $\bx$, so the hanging equilibrium
 of the nonlinear arm is Lyapunov stable. It is not asymptotically
@@ -393,14 +400,25 @@ $\mathcal{S}\setminus\{\bzero\}$, $\mathcal{V}$ keeps its positive
 initial value, so the solution cannot converge to $\bzero$. Physically,
 energy is conserved and the released arm never comes to rest.
 
-Fig.~\ref{fig:openloop}(a) simulates both models after a release from
-rest. Neither decays, and the energy of the nonlinear simulation is
-constant to within $10^{-9}$~J. For a 0.1~rad release the two models differ
-by at most 1.4\% of the release angle over 10~s, which is invisible at
-the scale of the plot. For a 1~rad release the nonlinear arm swings
-at about 2.3~rad/s instead of 2.40~rad/s and drifts out of phase. The
-linearization discards terms of second and higher order in $\delta\bx$,
-so its relative error shrinks with the size of the motion.
+Fig.~\ref{fig:openloop} compares the two models from the same initial
+state. The nonlinear model~\eqref{eq:f} is integrated numerically by an
+adaptive eighth-order Runge--Kutta method (relative tolerance
+$10^{-11}$); the linearization~\eqref{eq:lin} is solved exactly,
+$\delta\bx(t)=e^{\bA t}\delta\bx(0)$. In Fig.~\ref{fig:openloop}(a),
+after a release from rest, neither model decays, and the energy of the
+nonlinear simulation is constant to within $10^{-9}$~J. For a 0.1~rad
+release the two models differ by at most 1.4\% of the release angle
+over 10~s, which is invisible at the scale of the plot. The match is
+this close because the arm is symmetric about the vertical:
+$\mathbf{f}(-\bx,\bzero,\bzero)=-\mathbf{f}(\bx,\bzero,\bzero)$, so the
+Taylor expansion of $\mathbf{f}$ at $\bzero$ has no second-order terms,
+and the solution from $-\bx(0)$ is the negative of the solution from
+$\bx(0)$. Over a fixed time interval the error of the linearization is
+therefore of third order in the release angle: 0.17, 1.37 and
+10.9~mrad over 10~s for releases of 0.05, 0.1 and 0.2~rad, about eight
+times larger for each doubling. For a 1~rad release the nonlinear arm
+swings at about 2.3~rad/s instead of 2.40~rad/s and drifts out of
+phase.
 
 \subsection{Target pose with a constant holding torque}
 \label{sec:target_ol}
@@ -430,13 +448,12 @@ From~\eqref{eq:AB}, at every equilibrium
 The first matrix is invertible because $\bar\bM$ is. Hence the
 controllability matrix $[\bB\ \bA\bB\ \bA^2\bB\ \bA^3\bB]$ and the
 observability matrix, which contain these as submatrices, both have
-rank 4: $(\bA,\bB)$ is controllable and $(\bA,\bC)$ is
-observable~\cite{ece717notes}, and therefore also stabilizable and
-detectable. These are the hypotheses of the LQR and Kalman-filter
-theorems used in Sec.~\ref{sec:design}; they guarantee a gain $\bK$
-with $\bA+\bB\bK$ Hurwitz and a gain $\bL$ with $\bA+\bL\bC$ Hurwitz,
-i.e.\ a stabilizing output-feedback controller exists. Because they
-hold at every $\bar\thv$, the design below applies to any target.
+rank 4: $(\bA,\bB)$ is controllable and $(\bA,\bC)$ is observable at
+every equilibrium, hence stabilizable and
+detectable~\cite{ece717notes}. Consequently, at every pose there
+are gains $\bK$ and $\bL$ that make $\bA+\bB\bK$ and $\bA+\bL\bC$
+Hurwitz~\cite{ece717notes}: the linearization can be stabilized by an
+observer-based controller that uses only the measured angles.
 
 \section{Controller Design}
 \label{sec:design}
@@ -482,15 +499,21 @@ $\bar\bM^{-1}[(\bar\bG+\bK_1)\delta\thv+\bar\bw]=\bzero$, i.e.
 \label{eq:S}
 \end{equation}
 The matrix $\bS$ is the static stiffness: the torque needed per unit
-deflection. For our design
+deflection. It is invertible, because
+$\det(\bA+\bB\bK)=\det(\bar\bM^{-1})\det\bS$ and the Hurwitz matrix
+$\bA+\bB\bK$ has no zero eigenvalue; so the equilibrium is unique, with
+$\delta\thv=\bS^{-1}\bar\bw$. For our design
 \[
 \bS=\begin{bmatrix}100.2&-2.9\\2.9&100.2\end{bmatrix}\ \mathrm{N\cdot m/rad},
 \]
-which meets (O2). This is no accident: for one joint modeled as
-$m\ddot q=u$, LQR with weights $q_\theta$ and $r$ gives exactly
+so $\|\bS-s_0\bI\|_2=0.029\,s_0$, within the tolerance of (O2). This is
+no accident: for one joint modeled as $m\ddot q=u$, LQR with weights
+$q_\theta$ and $r$ gives exactly
 $K_1=-\sqrt{q_\theta/r}=-\Delta_u/\Delta_\theta$ for every $m$, so the
-ratio $\Delta_u/\Delta_\theta$ sets the stiffness. Coupling and gravity
-change it here by less than 3\%.
+ratio $\Delta_u/\Delta_\theta=s_0$ sets the stiffness. Coupling and
+gravity cause the remaining deviation, which includes a small
+antisymmetric part ($\pm2.9$~N$\cdot$m/rad) that a passive spring would
+not have.
 
 \subsection{Kalman filter with an external-torque state}
 \label{sec:kalman}
@@ -507,23 +530,24 @@ state $\bz=(\delta\bx,\bw)\in\mathbb{R}^6$ obeys
 \delta\by=\bC_a\bz+\mathbf{n},
 \label{eq:aug}
 \end{equation}
-with $\bA_a=\begin{bsmallmatrix}\bA&\bE\\ \bzero&\bzero\end{bsmallmatrix}$,
-$\bB_a=\begin{bsmallmatrix}\bB\\ \bzero\end{bsmallmatrix}$,
-$\bC_a=[\bC\ \ \bzero]$, process noise $\mathbf{d}=(\bzero,\mathbf{d}_w)$
-and encoder noise $\mathbf{n}$.
+with process noise $\mathbf{d}=(\bzero,\mathbf{d}_w)$, encoder noise
+$\mathbf{n}$, and
+\[
+\bA_a=\begin{bmatrix}\bA&\bE\\ \bzero&\bzero\end{bmatrix},\quad
+\bB_a=\begin{bmatrix}\bB\\ \bzero\end{bmatrix},\quad
+\bC_a=\begin{bmatrix}\bC&\bzero\end{bmatrix}.
+\]
 
-\textbf{Observability.} We use the PBH test~\cite{ece717notes}. Let
-$\lambda\in\mathbb{C}$ and $(\mathbf{v},\boldsymbol{\omega})\in
-\mathbb{C}^4\times\mathbb{C}^2$ with
+\textbf{Observability.} By the PBH test~\cite{ece717notes},
+$(\bA_a,\bC_a)$ is observable if, for every $\lambda\in\mathbb{C}$, no
+nonzero vector is annihilated by both $\bA_a-\lambda\bI$ and $\bC_a$. Let
+$(\mathbf{v},\boldsymbol{\omega})\in\mathbb{C}^4\times\mathbb{C}^2$ satisfy
 $(\bA_a-\lambda\bI)(\mathbf{v},\boldsymbol{\omega})=\bzero$ and
 $\bC_a(\mathbf{v},\boldsymbol{\omega})=\bzero$. The second condition
 gives $\mathbf{v}=(\bzero,\mathbf{v}_v)$. Rows 1--2 of the first then
 give $\mathbf{v}_v=\bzero$, and rows 3--4 give
 $\bar\bM^{-1}\boldsymbol{\omega}=\bzero$, so $\boldsymbol{\omega}=\bzero$.
-Hence $\mathrm{rank}\begin{bsmallmatrix}\bA_a-\lambda\bI\\
-\bC_a\end{bsmallmatrix}=6$ for every $\lambda$, and $(\bA_a,\bC_a)$ is
-observable: the angle measurements determine the velocities and the
-external torque.
+Hence $(\bA_a,\bC_a)$ is observable.
 
 \textbf{Gain.} We take the measurement weight $\bV=v\bI_2$ with
 $v=10^{-9}$~rad$^2\cdot$s, which corresponds to encoder noise of
@@ -531,14 +555,21 @@ standard deviation $10^{-3}$~rad sampled every 1~ms, and the process
 weight $\bW=\mathrm{diag}(\bzero_{4},q_w\bI_2)$ with
 $q_w=0.1$~N$^2$m$^2$/s. Only the ratio $q_w/v$ affects the gain: a
 larger ratio trusts the measurements more and gives a faster but
-noisier filter. The Kalman-filter theorem~\cite{ece717notes} requires
-$(\bA_a,\bC_a)$ detectable, which holds, and $(\bA_a,\bW^{1/2})$
-stabilizable, which holds because its controllability matrix contains
-$\begin{bsmallmatrix}\bzero&\bE&\bA\bE\\ \bI&\bzero&\bzero\end{bsmallmatrix}$
-and $[\bE\ \bA\bE]=[\bB\ \bA\bB]$ is invertible. Then
+noisier filter. The Kalman-filter theorem~\cite{ece717notes}, the dual
+of the LQR theorem, needs $\bV\succ0$, $\bW\succeq0$, $(\bA_a,\bC_a)$
+detectable and $(\bA_a,\bW^{1/2})$ stabilizable. The first three hold
+(observability implies detectability). Because $\bW$ is only
+semidefinite, the last must be checked: the controllability matrix of
+$(\bA_a,\bW^{1/2})$ contains the columns
+\[
+\sqrt{q_w}\begin{bmatrix}\bzero&\bE&\bA\bE\\ \bI_2&\bzero&\bzero\end{bmatrix},
+\]
+which have rank 6 because $[\bE\ \bA\bE]=[\bB\ \bA\bB]$ is invertible,
+so $(\bA_a,\bW^{1/2})$ is controllable. Then
 $\bA_a\bP_o+\bP_o\bA_a^{T}+\bW-\bP_o\bC_a^{T}\bV^{-1}\bC_a\bP_o=\bzero$
-has a unique solution $\bP_o\succ0$, and $\bL=-\bP_o\bC_a^{T}\bV^{-1}$
-makes $\bA_a+\bL\bC_a$ Hurwitz. Its eigenvalues are $-6.47\pm j11.2$,
+has a unique solution $\bP_o\succeq0$, positive definite by the
+controllability, and $\bL=-\bP_o\bC_a^{T}\bV^{-1}$ makes
+$\bA_a+\bL\bC_a$ Hurwitz. Its eigenvalues are $-6.47\pm j11.2$,
 $-12.9$, $-14.9\pm j25.8$ and $-29.8$~s$^{-1}$; the slowest decays
 1.9 times faster than the slowest controller mode. The filter is
 \begin{equation}
@@ -565,15 +596,18 @@ closed loop with state $(\bx,\hat\bz)\in\mathbb{R}^{10}$,
 \label{eq:cl}
 \end{equation}
 which has the equilibrium $(\bar\bx,\bzero)$ when $\bw=\bzero$. We
-linearize~\eqref{eq:cl} directly. Its Jacobian at $(\bar\bx,\bzero)$
-is $\begin{bsmallmatrix}\bA&\bB\bK_a\\-\bL\bC&\bA_a+\bB_a\bK_a+\bL\bC_a
-\end{bsmallmatrix}$. Let $\boldsymbol{\Pi}=\begin{bsmallmatrix}\bI_4\\
-\bzero\end{bsmallmatrix}$ and change to the coordinates
+linearize~\eqref{eq:cl} directly. Its Jacobian at $(\bar\bx,\bzero)$ is
+\begin{equation}
+\begin{bmatrix}\bA&\bB\bK_a\\-\bL\bC&\bA_a+\bB_a\bK_a+\bL\bC_a\end{bmatrix}.
+\label{eq:jac}
+\end{equation}
+Let $\boldsymbol{\Pi}=[\bI_4\ \ \bzero]^{T}\in\mathbb{R}^{6\times4}$ and
+change to the coordinates
 $(\delta\bx,\epsv)$ with estimation error
 $\epsv=\hat\bz-\boldsymbol{\Pi}\delta\bx$. Using
 $\bA_a\boldsymbol{\Pi}=\boldsymbol{\Pi}\bA$,
 $\bB_a=\boldsymbol{\Pi}\bB$, $\bC_a\boldsymbol{\Pi}=\bC$ and
-$\bK_a\boldsymbol{\Pi}=\bK$, the Jacobian becomes
+$\bK_a\boldsymbol{\Pi}=\bK$, the Jacobian~\eqref{eq:jac} becomes
 \begin{equation}
 \bA_{cl}=\begin{bmatrix}\bA+\bB\bK & \bB\bK_a\\ \bzero & \bA_a+\bL\bC_a\end{bmatrix}.
 \label{eq:Acl}
@@ -598,9 +632,11 @@ $\tilde\bz=\hat\bz-\bz$ obeys $\dot{\tilde\bz}=(\bA_a+\bL\bC_a)\tilde\bz$
 and converges to $\bzero$: $\hat\bw\to\bar\bw$ and
 $\delta\hat\bx\to\delta\bx$. Since
 $\delta\dot\bx=(\bA+\bB\bK)\delta\bx+\bB\bK(\delta\hat\bx-\delta\bx)
-+\bE\bar\bw$, the closed loop settles at the state-feedback
-equilibrium $\delta\thv=\bS^{-1}\bar\bw$ of~\eqref{eq:S}, so (O2) holds
-with output feedback too.
++\bE\bar\bw$ with $\bA+\bB\bK$ Hurwitz and
+$\delta\hat\bx-\delta\bx\to\bzero$, every solution converges to the
+state-feedback equilibrium $\delta\thv=\bS^{-1}\bar\bw$,
+$\delta\thvd=\bzero$ of~\eqref{eq:S}, so (O2) holds with output
+feedback too.
 
 \section{Simulation Results}
 \label{sec:results}
@@ -645,9 +681,10 @@ $(5.03,-3.00)$~N$\cdot$m, so the filter measures the push. The
 velocity estimate lags the true velocity when the push starts or
 stops (by up to 0.34~rad/s), because the filter's model predicts
 $\dot\bw=\bzero$ and learns of the jump in $\bw$ only through the
-angles; the error then decays with the filter eigenvalues. After the
-release, the deflection stays below 2\% of $\|\bS^{-1}\bar\bw\|$
-from 1.03~s on. Encoder noise makes the torque fluctuate by 0.07 and
+angles; the error then decays with the filter eigenvalues. Once the
+push ends at 4~s, the deflection falls below 2\% of
+$\|\bS^{-1}\bar\bw\|$ within 1.03~s and stays there. Encoder noise
+makes the torque fluctuate by 0.07 and
 0.09~N$\cdot$m RMS at the two joints.
 
 \begin{table}[t]
@@ -725,9 +762,10 @@ pushes, not to moving the arm over large distances.
 \label{sec:discussion}
 
 \textbf{Model error.} The equilibrium input $\bar\bu=-\tg(\thv_d)$
-uses the model. If the controller assumes $m_2=0.9$~kg while the true
-value is 1~kg, the gravity mismatch at $\thv_d$ acts like a constant
-external torque $(-1.70,-0.85)$~N$\cdot$m: in simulation the arm
+uses the model. Suppose the controller computes $\bar\bu$ with
+$m_2=0.9$~kg while the true value is 1~kg, and keeps $\bK$ and $\bL$
+from the nominal design, so that only $\bar\bu$ is wrong. The gravity
+mismatch at $\thv_d$ then acts like a constant external torque $(-1.70,-0.85)$~N$\cdot$m: in simulation the arm
 settles $(-17.1,-8.0)$~mrad from $\thv_d$, which is $\bS^{-1}$ times
 this torque, and the filter reports $\hat\bw=(-1.69,-0.85)$~N$\cdot$m.
 The error thus appears as a measured, explainable offset.

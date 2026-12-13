@@ -1,7 +1,8 @@
 """Open-loop scenarios of main.tex Sec. IV (Fig. 2).
 
-(a) Hanging equilibrium, motors off (u = 0): release from rest at theta = (A, 0)
-    for A = 0.1 and 1.0 rad. Nonlinear model vs its linearization at x = 0.
+(a) Hanging equilibrium, motors off (u = 0): release from rest at theta = (a, 0)
+    for a = 0.1 and 1.0 rad. Nonlinear model vs its linearization at x = 0.
+    Also: f is odd at the hanging pose, so the linearization error is cubic in a.
 (b) Target equilibrium theta_d with the constant holding torque u = u_bar:
     release from rest at theta_d + (0.01, 0). Nonlinear model vs linearization.
 
@@ -52,6 +53,19 @@ for amp in (0.1, 1.0):
         F = np.abs(np.fft.rfft(sig, nfft)); fr = np.fft.rfftfreq(nfft, t[1] - t[0]) * 2 * np.pi
         print(f"    {name}: dominant frequency of theta1 = {fr[np.argmax(F)]:.2f} rad/s")
 
+# f(-x, 0, 0) = -f(x, 0, 0): no second-order Taylor terms at the hanging pose, so the
+# error of the linearization is third order and grows 8x when the release angle doubles
+rng = np.random.default_rng(0)
+odd = max(np.abs(arm.f(-x, np.zeros(2)) + arm.f(x, np.zeros(2))).max()
+          for x in rng.uniform(-3, 3, (500, 4)))
+print(f"(a) max |f(-x,0,0) + f(x,0,0)| over 500 random states = {odd:.1e} (f is odd)")
+for amp in (0.05, 0.1, 0.2):
+    x0 = np.array([amp, 0.0, 0.0, 0.0])
+    t, Xn = nonlinear(x0, np.zeros(2), T)
+    Xl = linear(A0, x0, t)
+    print(f"    release {amp:.2f} rad: max|theta_NL - theta_lin| over {T:.0f} s = "
+          f"{1e3 * np.abs(Xn[:, :2] - Xl[:, :2]).max():.3f} mrad")
+
 # (b) target, u = u_bar ------------------------------------------------------
 th_d = lqg.TH_D
 Ad, _, _ = arm.linearize(th_d)
@@ -79,13 +93,13 @@ print(f"    NL max |dtheta| over {Tb:.0f} s = {nn.max():.2f} rad")
 # figure --------------------------------------------------------------------
 fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(COL_W, 3.5), constrained_layout=True)
 t, Xn, Xl = res[0.1]
-ax1.plot(t, Xn[:, 0] / 0.1, color=BLUE, label=r"nonlinear, $A=0.1$ rad")
+ax1.plot(t, Xn[:, 0] / 0.1, color=BLUE, label=r"nonlinear, $a=0.1$ rad")
 t, Xn1, _ = res[1.0]
-ax1.plot(t, Xn1[:, 0] / 1.0, color=ORANGE, label=r"nonlinear, $A=1.0$ rad")
-ax1.plot(t, Xl[:, 0] / 0.1, color=INK, ls=(0, (3, 2)), lw=1.0, label="linearization (any $A$)")
+ax1.plot(t, Xn1[:, 0] / 1.0, color=ORANGE, label=r"nonlinear, $a=1.0$ rad")
+ax1.plot(t, Xl[:, 0] / 0.1, color=INK, ls=(0, (3, 2)), lw=1.0, label="linearization (any $a$)")
 ax1.set_xlim(0, T); ax1.set_ylim(-1.15, 1.6)
-ax1.set_xlabel("time (s)"); ax1.set_ylabel(r"$\theta_1(t)/A$")
-ax1.set_title(r"(a) hanging equilibrium, $\mathbf{u}=\mathbf{0}$, released at $\boldsymbol{\theta}=(A,0)$")
+ax1.set_xlabel("time (s)"); ax1.set_ylabel(r"$\theta_1(t)/a$")
+ax1.set_title(r"(a) hanging equilibrium, $\mathbf{u}=\mathbf{0}$, released at $\boldsymbol{\theta}=(a,0)$")
 ax1.legend(loc="upper center", ncol=2, borderaxespad=0.1, columnspacing=1.0)
 
 ax2.semilogy(tb, nn, color=BLUE, label=r"$\|\delta\boldsymbol{\theta}\|$, nonlinear")
