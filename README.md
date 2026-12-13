@@ -1,45 +1,46 @@
-# Impedance Control of a 2-DOF Robot Arm
+# Output-Feedback Impedance Control of a 2-DOF Robot Arm
 
-ECE 717 course project. We model a two-link arm moving in a vertical plane,
-analyze its linearization (stability, controllability, observability), design a
-joint-space impedance controller, prove it is globally stable, choose its gains
-from the closed-loop linearization, and test every prediction against
-simulations of the full nonlinear model.
+ECE 717 course project. We model a two-link arm moving in a vertical plane, find
+all its equilibria, linearize it at an arbitrary one, analyze the open loop
+(stability, controllability, observability), and design a linear output-feedback
+controller (LQR gain + Kalman filter) that holds the arm at a target pose and lets
+it yield to pushes like a spring of prescribed stiffness, using only the measured
+joint angles. Every prediction is tested on the full nonlinear model.
 
 ## The system
 
 | | |
 |---|---|
 | Plant | two links, point masses `m1 = m2 = 1 kg` at the tips, `l1 = l2 = 1 m`, `g = 9.81 m/s^2`; angles are zero when the arm hangs straight down |
-| Input | motor torques `u = [tau1, tau2]` (one motor per joint) |
+| Control input | motor torques `u = [tau1, tau2]` (one motor per joint) |
+| Disturbance input | external torque `w` at the joints (contact, a push) |
 | State | `x = [theta1, theta2, theta1_dot, theta2_dot]` |
-| Output | joint angles `y = [theta1, theta2]` |
-| Disturbance | external torque `tau_ext` from contact |
-| Controller | `u = -tau_g(theta) + K (theta_d - theta) - D theta_dot` (gravity compensation plus a virtual spring and damper) |
+| Output | joint angles `y = [theta1, theta2]` (velocities are not measured) |
+| Target | `theta_d = (pi/3, pi/3)`, held by `u_bar = -tau_g(theta_d)` plus feedback |
+| Controller | `u = u_bar + K dx_hat`; `K` from LQR (Bryson's rule), `dx_hat` from a Kalman filter on the model augmented with `w` |
 
 ## Main results
 
-- The hanging arm is only marginally stable (eigenvalues `±j2.40`, `±j5.79` rad/s): without friction it swings forever. The open-loop linearization tracks a 0.1 rad release but not a 1 rad one.
-- The linearization is controllable and observable (hence stabilizable and detectable) at every rest configuration, because `[B AB]` and `[C; CA]` are invertible whenever `M` is.
-- Linearized at its target, the impedance law is the state feedback `F = -[G_d + K, D]`, and `A_d + B_d F` is the closed-loop mass-spring-damper used to choose the gains. Because gravity is cancelled, this linear model stays accurate even for a 1.22 rad step.
-- Under the impedance law, a steady push deflects the arm by exactly `K^-1 tau_ext`. An energy function proves global asymptotic stability and passivity.
-- The arm's inertia differs by up to 34x between directions, so a scalar damping gain cannot damp both modes. The damping matrix `D = 2 zeta sqrt(k) M(theta_d)^(1/2)` gives every mode damping ratio `zeta`. It settles a 1.22 rad step in 2.6 s (1.3% overshoot) instead of 7.0 s (13%), but deflects further under a sharp push.
+- Every configuration is an equilibrium with the constant torque `u_bar = -tau_g(theta_bar)`; the linearization at any of them is `A = [0 I; M^-1 G 0]`, `B = E = [0; M^-1]`, `C = [I 0]`.
+- Hanging pose, motors off: eigenvalues `±j2.40`, `±j5.79` (distinct, so 1x1 Jordan blocks) — Lyapunov stable, not asymptotically stable. The linearization theorem is inconclusive; the total energy is a Lyapunov function with `Vdot = 0` for the nonlinear arm.
+- Target pose with constant torque: eigenvalues `±2.29`, `±j2.29` — unstable, so feedback is required.
+- `[B AB]` and `[C; CA]` are invertible at every pose: controllable and observable everywhere. The augmented model `(A_a, C_a)` with the external torque as a state is observable (PBH test).
+- LQR gives closed-loop eigenvalues `-3.47±j3.12, -11.0, -24.0` and static stiffness `S = -(G + K1) ≈ 100 I N·m/rad`; the Kalman filter's eigenvalues are `-6.47±j11.2, -12.9, -14.9±j25.8, -29.8`. By the separation principle and the linearization theorem the target is locally exponentially stable for the nonlinear closed loop.
+- Nonlinear simulation with encoder noise: a `(5, -3) N·m` push deflects the joints by `(49.3, -31.3) mrad` vs `S^-1 w = (49.0, -31.3) mrad`, and the filter estimates the push as `(5.03, -3.00) N·m`. A filter without the torque state makes the arm about half as stiff. The nonlinear–linear difference grows as the square of the initial offset.
 
 ## Files
 
 | File | What it does |
 |---|---|
-| `arm.py` | The model: `M`, `C`, `tau_g`, `f(x, u)`, plus an independent energy-based derivation used for checking |
-| `impedance.py` | Impedance control law, linear error model `A_cl`, simulation helpers |
-| `stage1_verify.py` | Checks the model and the linearization, and every number quoted in the model section of the paper, including the identity `A_d + B_d F = A_cl` |
-| `sim_openloop.py` | Open-loop release with the motors off, nonlinear vs linearized (Sec. III-C) |
-| `stage2_structural.py` | Supplementary, not in the report: structural properties at other equilibria, with actuators or sensors removed, and without gravity |
-| `sim_stage3.py` | Step, push, static-stiffness and gain-sweep simulations with scalar gains |
-| `sim_damping.py` | Uniform damping design, global-stability check from random starts, gravity-model error |
-| `results/*.txt` | Saved output of the scripts above; the paper's numbers come from these |
-| `figures/*.png` | Figures written by `sim_stage3.py` and `sim_damping.py` |
+| `arm.py` | The model: `M`, Coriolis vector `c`, `tau_g`, its Jacobian `G`, `f(x, u, w)`, equilibria and linearization, plus an independent energy-based derivation used for checking |
+| `lqg.py` | LQR gain, Kalman filter (plain and augmented with `w`), closed-loop matrices, fixed-step RK4 simulator of plant + filter + control law |
+| `verify.py` | Checks the model, linearization, open-loop analysis and design, and prints every number in Secs. III–V of the paper |
+| `sim_openloop.py` | Open-loop scenarios (Fig. 2): hanging release with motors off; target pose with constant torque |
+| `sim_closedloop.py` | Closed-loop scenarios: push response (Fig. 3), large offsets (Fig. 4), filter comparison (Table I), gravity-model error |
+| `plotstyle.py` | Shared figure style |
+| `results/*.txt` | Saved output of the scripts; the paper's numbers come from these |
+| `figures/*.pdf` | Figures used by `main.tex` (`*.png` are previews) |
 | `main.tex` | The report (IEEE conference format); `mybibfile.bib`, `ieeeconf.cls` and `IEEEtran.bst` are needed to build it |
-| `ECE_717_Impedance_control.pdf` | Compiled report |
 
 ## Running
 
@@ -47,11 +48,9 @@ simulations of the full nonlinear model.
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 
-.venv/bin/python stage1_verify.py        # prints PASS/FAIL for each check
-.venv/bin/python sim_openloop.py > results/openloop_results.txt   # also writes figures/openloop.png
-.venv/bin/python stage2_structural.py    # supplementary; writes results/stage2_structural.txt
-.venv/bin/python sim_stage3.py > results/stage3_results.txt   # also writes figures/stage3_*.png
-.venv/bin/python sim_damping.py          # writes figures/damping_compare.png and results/damping_results.txt (several minutes)
+.venv/bin/python verify.py > results/verify.txt                  # PASS/FAIL checks + all design numbers
+.venv/bin/python sim_openloop.py > results/openloop_results.txt  # writes figures/openloop.pdf
+.venv/bin/python sim_closedloop.py > results/closedloop_results.txt  # writes figures/push.pdf, figures/offsets.pdf
 ```
 
 ## Building the report

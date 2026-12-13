@@ -5,18 +5,15 @@
 \overrideIEEEmargins
 
 \usepackage{mathtools}
-\usepackage{mathrsfs}
 \usepackage{cite}
 \usepackage{amsmath}
 \usepackage{amssymb}
 \usepackage{amsfonts}
 \usepackage{graphicx}
-\usepackage{adjustbox}
 \usepackage{xcolor}
 \usepackage{booktabs}
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,calc}
-\usepackage[thmmarks, amsmath]{ntheorem}
 
 % let floats share pages with text instead of collecting at the end
 \renewcommand{\topfraction}{0.9}
@@ -26,23 +23,39 @@
 \renewcommand{\floatpagefraction}{0.85}
 \renewcommand{\dblfloatpagefraction}{0.85}
 
-\DeclareMathOperator{\diff}{d}
-\newcommand{\ddt}{\tfrac{\diff}{\diff \! t}}
-\providecommand{\norm}[1]{\lVert#1\rVert}
+% notation
+\newcommand{\bx}{\mathbf{x}}
+\newcommand{\bu}{\mathbf{u}}
+\newcommand{\bw}{\mathbf{w}}
+\newcommand{\by}{\mathbf{y}}
+\newcommand{\bz}{\mathbf{z}}
+\newcommand{\bA}{\mathbf{A}}
+\newcommand{\bB}{\mathbf{B}}
+\newcommand{\bC}{\mathbf{C}}
+\newcommand{\bE}{\mathbf{E}}
+\newcommand{\bK}{\mathbf{K}}
+\newcommand{\bL}{\mathbf{L}}
+\newcommand{\bM}{\mathbf{M}}
+\newcommand{\bG}{\mathbf{G}}
+\newcommand{\bS}{\mathbf{S}}
+\newcommand{\bI}{\mathbf{I}}
+\newcommand{\bP}{\mathbf{P}}
+\newcommand{\bQ}{\mathbf{Q}}
+\newcommand{\bR}{\mathbf{R}}
+\newcommand{\bW}{\mathbf{W}}
+\newcommand{\bV}{\mathbf{V}}
+\newcommand{\bzero}{\mathbf{0}}
 \newcommand{\thv}{\boldsymbol{\theta}}
 \newcommand{\thvd}{\dot{\boldsymbol{\theta}}}
 \newcommand{\thvdd}{\ddot{\boldsymbol{\theta}}}
-
-\newtheorem{theorem}{Theorem}
-\newtheorem{lemma}{Lemma}
-\newtheorem{proposition}{Proposition}
-\newtheorem{assumption}{Assumption}
-\newtheorem{remark}{Remark}
-\newtheorem{definition}{Definition}
-\newtheorem{corollary}{Corollary}
+\newcommand{\tg}{\boldsymbol{\tau}_{g}}
+\newcommand{\bc}{\mathbf{c}}
+\newcommand{\epsv}{\boldsymbol{\varepsilon}}
+\newcommand{\xt}{\bx_{\theta}}
+\newcommand{\xv}{\bx_{v}}
 
 \title{\LARGE \bf
-Impedance Control of a 2-DOF Robot Arm
+Output-Feedback Impedance Control of a 2-DOF Robot Arm
 }
 
 \author{Ashvin Anilkumar}
@@ -55,86 +68,51 @@ Impedance Control of a 2-DOF Robot Arm
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 \begin{abstract}
-We study joint-space impedance control of a two-link arm
-moving in a vertical plane. We derive the nonlinear model
-and its state-space form and linearize it about the hanging
-equilibrium. The linearization is only marginally stable,
-so a disturbed arm swings forever, and it is controllable
-and observable, so feedback can add the missing damping.
-The impedance law, gravity compensation plus a virtual
-spring and damper, turns the closed loop into a
-mass-spring-damper whose stiffness and damping we choose.
-An energy function on the nonlinear model proves global
-asymptotic stability for any positive definite gains and
-shows that the closed loop is passive with respect to
-external torques. The proof does not say how fast or how
-well damped the response is. For that we use the closed-loop
-linearization, which is the open-loop linearization under a
-state-feedback gain. Because the arm's inertia differs by a
-factor of up to 34 between directions, a single damping gain
-cannot damp both modes. A damping matrix built from the
-square root of the inertia matrix gives every mode the same
-damping ratio. In nonlinear simulation this design settles a
-1.22~rad step in 2.6~s with 1.3\% overshoot, against 7.0~s
-and 13\% for the original gains, at the cost of a larger peak
-deflection under a sharp push.
+We design a controller that holds a two-link arm at a chosen pose
+and lets it yield to external pushes like a spring of prescribed
+stiffness, using only the measured joint angles. We derive the
+nonlinear state-space model, find all its equilibria, and linearize
+it at an arbitrary one. At the hanging pose with the motors off,
+the linearization has four distinct eigenvalues on the imaginary
+axis, so it is Lyapunov stable but not asymptotically stable; the
+total energy is a Lyapunov function that shows the same for the
+nonlinear arm. At the target pose, a constant torque that balances
+gravity leaves an eigenvalue at $+2.29$~s$^{-1}$, so the arm falls.
+The linearization is controllable and observable at every pose. We
+compute the state-feedback gain by the linear quadratic regulator
+(LQR) and estimate the joint velocities and the external torque with
+a Kalman filter. By the separation principle the closed-loop
+linearization is Hurwitz, so the target is a locally exponentially
+stable equilibrium of the nonlinear arm. In nonlinear simulation
+with encoder noise, a push of $(5,-3)$~N$\cdot$m deflects the joints
+by $(49.3,-31.3)$~mrad, against $(49.0,-31.3)$~mrad predicted by the
+designed stiffness.
 \end{abstract}
 
 \section{Introduction}
 
-A robot that works next to people, or that touches its
-surroundings, cannot simply follow positions. A stiff
-position controller pressed against a rigid surface turns a
-small position error into a large contact force.
-\emph{Impedance control}~\cite{hogan1985impedance} regulates
-the relation between motion and force instead: the robot
-responds to a push like a mass-spring-damper chosen by the
-designer. The simplest form needs only joint measurements.
-It is a proportional-derivative law with gravity
-compensation, and its global stability for rigid
-manipulators goes back to Takegaki and
-Arimoto~\cite{takegaki1981}.
+A robot that touches its surroundings, or works next to people,
+should not hold its position rigidly: a stiff position controller
+pressed against a surface turns a small position error into a large
+contact force. \emph{Impedance control}~\cite{hogan1985impedance}
+instead prescribes how the robot yields: under a push it should move
+like a spring of chosen stiffness and return when released.
 
-We study this controller on the 2-DOF arm in
-Fig.~\ref{fig:arm}. Its equations of motion are nonlinear
-(sines, cosines and products of velocities), yet small
-enough that every matrix can be written out and checked.
-Throughout, we carry one concrete example arm, and every
-number in the paper is reproduced by a script.
+We pose this as a linear output-feedback design problem for the
+two-link arm of Fig.~\ref{fig:arm} and solve it with the tools of the
+course~\cite{ece717notes}. Sec.~\ref{sec:system} describes the system
+and the objective. Sec.~\ref{sec:model} derives the nonlinear
+state-space model, its equilibria and its linearization at any of
+them. Sec.~\ref{sec:openloop} analyzes the open loop: stability,
+controllability and observability. Sec.~\ref{sec:design} designs the
+controller (LQR gain and Kalman filter) and proves local stability of
+the nonlinear closed loop. Sec.~\ref{sec:results} tests the design on
+the nonlinear model.
 
-The nonlinear model and its linearization do different jobs.
-The nonlinear model gives the controller its structure (cancel
-gravity exactly) and its guarantee (global stability for any
-positive definite gains). The linearization tells us what the
-arm does without control and whether feedback can fix it.
-Once the controller is in place, it also tells us how fast and
-how well damped the response is for given gains, and we use it
-to choose those gains. Simulations of the full nonlinear model
-then check that the linear predictions hold. The contributions
-are:
-\begin{itemize}
-\item a state-space model, its linearization, and the
-open-loop analysis: stability, controllability and
-observability of the hanging arm (Sec.~\ref{sec:model});
-\item the impedance law with its static stiffness, a global
-stability proof and passivity, from the nonlinear model
-(Sec.~\ref{sec:impedance});
-\item the closed-loop linearization, shown to be the
-open-loop linearization under a state-feedback gain, which we
-use to choose the gains (Sec.~\ref{sec:linear_cl});
-\item an explanation of why scalar damping gains cannot damp
-both modes, and a damping matrix that gives every mode the
-same damping ratio (Sec.~\ref{sec:damping});
-\item simulations comparing the full nonlinear model with
-its linearization, including the effect of an error in the
-gravity model (Sec.~\ref{sec:results}).
-\end{itemize}
+\section{System Description and Objective}
+\label{sec:system}
 
-\section{System, Inputs \& Notation}
-
-\subsection{Example arm}
-
-\begin{figure}[htbp]
+\begin{figure}[t]
     \centering
     \begin{tikzpicture}[scale=0.85,>=Stealth,
         link/.style={very thick},
@@ -164,1090 +142,621 @@ gravity model (Sec.~\ref{sec:results}).
       \node[blue!70!black] at (-155:0.95) {$\tau_1$};
       \draw[tq] ($(P1)+(110:0.5)$) arc (110:20:0.5);
       \node[blue!70!black] at ($(P1)+(60:0.85)$) {$\tau_2$};
-      % external contact torque / force at the tip
-      \draw[very thick,orange!80!black,->] ($(P2)+(1.1,0.0)$) -- node[above] {$\boldsymbol{\tau}_{\mathrm{ext}}$} (P2);
+      % external force at the hand
+      \draw[very thick,orange!80!black,->] ($(P2)+(1.1,0.0)$) -- node[above] {$\mathbf{F}$} (P2);
       % gravity
       \draw[->] (-1.9,-0.3) -- node[left] {$g$} (-1.9,-1.1);
     \end{tikzpicture}
-    \caption{2-DOF arm (adapted from \cite{underactuated}).
-    Joint angles $\theta_1,\theta_2$ are zero when the arm hangs
-    straight down; $\theta_2$ is relative to link~1. The
-    controller commands the motor torques $\tau_1$ (shoulder) and
-    $\tau_2$ (elbow) in blue. The environment acts through
-    the external torque $\boldsymbol{\tau}_{\mathrm{ext}}$ (orange),
-    which we cannot command.}
+    \caption{The two-link arm (adapted from~\cite{underactuated}),
+    drawn at $\thv=(30^\circ,40^\circ)$. Blue: motor torques (control
+    input). Orange: a force at the hand, which acts on the joints as
+    the external torque $\bw$. All symbols are defined in
+    Sec.~\ref{sec:system}.}
     \label{fig:arm}
 \end{figure}
 
-For all numerical examples we use point masses at the
-link tips with
-$m_1=m_2=1~\mathrm{kg}$, $l_1=l_2=1~\mathrm{m}$, and
-$g=9.81~\mathrm{m/s^2}$.
+The arm in Fig.~\ref{fig:arm} moves in a vertical plane under
+gravity $g$. Link~$i\in\{1,2\}$ has length $l_i$ and carries a point
+mass $m_i$ at its far end; the links are otherwise massless and rigid,
+the joints are frictionless, and the motors apply the commanded torque
+instantly. These idealizations keep the model small enough to write
+out every matrix; Sec.~\ref{sec:discussion} discusses what they leave
+out. The \emph{joint angles} are $\theta_1$, the
+angle of link~1 from the downward vertical, and $\theta_2$, the angle
+of link~2 relative to link~1, both counterclockwise; $\thv=(\theta_1,
+\theta_2)=\bzero$ is the arm hanging straight down. We use
+$m_1=m_2=1$~kg, $l_1=l_2=1$~m and $g=9.81$~m/s$^2$ throughout.
 
-\subsection{How we interact with the arm}
+\textbf{Inputs.} A motor at the shoulder applies the torque $\tau_1$
+to link~1, and a motor at the elbow applies $\tau_2$ between the two
+links. The \emph{control input} $\bu=(\tau_1,\tau_2)\in\mathbb{R}^2$
+(N$\cdot$m) is chosen freely by the controller. The environment acts
+through the \emph{external torque} $\bw=(w_1,w_2)\in\mathbb{R}^2$
+(N$\cdot$m) at the two joints; a force $\mathbf{F}$ at the hand gives
+$\bw=\mathbf{J}(\thv)^{T}\mathbf{F}$, with $\mathbf{J}$ the Jacobian
+of the hand position. The external torque is a disturbance: it is
+unknown to the controller and cannot be chosen.
 
-The arm has two actuators, one at each joint. Our
-\emph{control input} is the vector of motor torques
-\[
-\mathbf{u}=[\tau_1\ \ \tau_2]^{T}\in\mathbb{R}^{2},
-\]
-where $\tau_1$ acts at the shoulder (on link~1) and
-$\tau_2$ at the elbow (between link~1 and link~2).
-Because each joint has its own motor, both degrees of
-freedom are directly actuated. The environment
-(contact, or a push on the arm) acts through the
-\emph{external torque}
-$\boldsymbol{\tau}_{\mathrm{ext}}\in\mathbb{R}^{2}$.
-It is a disturbance: we do not choose it, and it is
-zero in free motion. We assume we measure the joint
-angles and velocities, so the controller sees the full
-state. In the impedance controller of
-Section~\ref{sec:impedance}, the only other signal we
-supply is the desired joint configuration
-$\boldsymbol{\theta}_d$, which sets the equilibrium
-the virtual spring pulls toward.
+\textbf{Output.} Encoders measure the two joint angles, so the
+output is $\by=\thv$. The joint velocities are not measured.
 
-\subsection{Notation}
+\textbf{Objective.} Let $\thv_d=(\pi/3,\pi/3)$ be the target pose:
+the hand is at shoulder height, 1.73~m from the shoulder, with the
+forearm $30^\circ$ above horizontal. Using only $\by$, we want a
+controller such that
+\begin{itemize}
+\item[(O1)] with $\bw=\bzero$, the arm at rest at $\thv_d$ (together
+with the controller's internal state) is a locally asymptotically
+stable equilibrium of the closed loop;
+\item[(O2)] the arm yields to a constant external torque
+$\bw(t)=\bar\bw$ like a spring: the closed loop, linearized at this
+equilibrium, has the equilibrium $\thv=\thv_d+\bS^{-1}\bar\bw$,
+$\thvd=\bzero$, with stiffness matrix $\bS\approx s_0\bI$,
+$s_0=100$~N$\cdot$m/rad, so that a 10~N$\cdot$m push moves a
+joint by about 0.1~rad.
+\end{itemize}
 
-Table~\ref{tab:notation} lists every symbol used in
-this paper. Vectors and matrices are bold; a dot is
-a time derivative.
-
-\begin{table}[htbp]
-\centering
-\caption{Symbols and example values.}
-\label{tab:notation}
-\footnotesize
-\begin{tabular}{@{}p{0.2\columnwidth}p{0.47\columnwidth}p{0.23\columnwidth}@{}}
-\toprule
-Symbol & Meaning & Example \\
-\midrule
-$\theta_1,\theta_2$ & joint angles (shoulder, elbow); $\theta=0$ is hanging down & rad \\
-$\dot{\boldsymbol{\theta}},\ddot{\boldsymbol{\theta}}$ & joint velocity, acceleration & rad/s, rad/s$^2$ \\
-$m_i,\ l_i$ & mass and length of link $i$ & 1~kg, 1~m \\
-$g$ & gravitational acceleration & 9.81~m/s$^2$ \\
-$\mathbf{M}(\boldsymbol{\theta})$ & inertia matrix & $2\times2$ \\
-$\mathbf{C}(\boldsymbol{\theta},\dot{\boldsymbol{\theta}})$ & Coriolis/centrifugal matrix & $2\times2$ \\
-$\boldsymbol{\tau}_g(\boldsymbol{\theta})$ & gravity torque vector & N$\cdot$m \\
-$\mathbf{u}=[\tau_1\ \tau_2]^T$ & motor torques (control input) & N$\cdot$m \\
-$\mathbf{B}$ & maps $\mathbf{u}$ to joint torques; $\mathbf{I}_2$ here & $2\times2$ \\
-$\boldsymbol{\tau}_{\mathrm{ext}}$ & external (contact) torque, uncommanded & N$\cdot$m \\
-$\mathbf{x}$ & state $[\boldsymbol{\theta}^T\ \dot{\boldsymbol{\theta}}^T]^T$ & $\mathbb{R}^4$ \\
-$\mathbf{f}(\mathbf{x},\mathbf{u})$ & state-space dynamics, $\dot{\mathbf{x}}=\mathbf{f}$ & \\
-$(\mathbf{x}^*,\mathbf{u}^*)$ & equilibrium state--input pair & $(\mathbf{0},\mathbf{0})$ \\
-$\mathbf{A},\mathbf{B}_{\mathrm{lin}}$ & Jacobians of $\mathbf{f}$ at $(\mathbf{x}^*,\mathbf{u}^*)$ & $4\times4$, $4\times2$ \\
-$\boldsymbol{\theta}_d,\ \mathbf{e}$ & desired angles; error $\boldsymbol{\theta}-\boldsymbol{\theta}_d$ & rad \\
-$\mathbf{K},\mathbf{D}$ & virtual stiffness and damping gains & $2\times2$ \\
-$\mathbf{F}$ & linearized control law, $\delta\mathbf{u}=\mathbf{F}\delta\mathbf{x}$ & $2\times4$ \\
-$\mathbf{A}_{cl}$ & linearized closed loop & $4\times4$ \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\subsection{Control objective}
-\label{sec:objective}
-
-Given a constant desired configuration
-$\boldsymbol{\theta}_d$, design a state-feedback law
-$\mathbf{u}=\boldsymbol{\pi}(\mathbf{x},\boldsymbol{\theta}_d)$
-such that (i) with
-$\boldsymbol{\tau}_{\mathrm{ext}}=\mathbf{0}$ the
-error $\mathbf{e}=\boldsymbol{\theta}-\boldsymbol{\theta}_d$
-converges to zero, and (ii) when
-$\boldsymbol{\tau}_{\mathrm{ext}}\neq\mathbf{0}$ the arm
-yields like a spring-damper,
-$\mathbf{K}\mathbf{e}=\boldsymbol{\tau}_{\mathrm{ext}}$ at
-rest, with $\mathbf{K}$ and $\mathbf{D}$ chosen by us.
-
-\section{Mathematical Model \& Linearization}
+\section{Model}
 \label{sec:model}
 
-\subsection{Dynamics}
+\subsection{Equations of motion}
 
-As given by \cite{underactuated}, the equations
-of motion (EOM) for a general manipulator with joint
-angles $\boldsymbol{\theta}\in\mathbb{R}^{n}$ are
-
+The Lagrange equations of the arm are~\cite{underactuated,spong2006}
 \begin{equation}
-\boxed{
-\mathbf{M}(\boldsymbol{\theta})\ddot{\boldsymbol{\theta}}
-+
-\mathbf{C}(\boldsymbol{\theta},\dot{\boldsymbol{\theta}})
-\dot{\boldsymbol{\theta}}
-=
-\boldsymbol{\tau}_g(\boldsymbol{\theta})
-+
-\mathbf{B}\mathbf{u}
-+
-\boldsymbol{\tau}_{\mathrm{ext}}.
-}
+\bM(\thv)\thvdd+\bc(\thv,\thvd)=\tg(\thv)+\bu+\bw ,
 \label{eq:eom}
 \end{equation}
+with the inertia matrix $\bM$, the Coriolis and centrifugal torques
+$\bc$, and the gravity torques $\tg$,
+\begin{align*}
+\bM(\thv)&=\begin{bmatrix}a_1+2a_3c_2 & a_2+a_3c_2\\
+a_2+a_3c_2 & a_2\end{bmatrix},\\
+\bc(\thv,\thvd)&=a_3s_2\begin{bmatrix}-2\dot\theta_1\dot\theta_2-\dot\theta_2^{2}\\
+\dot\theta_1^{2}\end{bmatrix},\\
+\tg(\thv)&=-g\begin{bmatrix}b_1s_1+b_2s_{12}\\ b_2s_{12}\end{bmatrix},
+\end{align*}
+where $s_1=\sin\theta_1$, $s_2=\sin\theta_2$, $c_2=\cos\theta_2$,
+$s_{12}=\sin(\theta_1+\theta_2)$ (and $c_1$, $c_{12}$ likewise), and
+$a_1=(m_1+m_2)l_1^2+m_2l_2^2$, $a_2=m_2l_2^2$, $a_3=m_2l_1l_2$,
+$b_1=(m_1+m_2)l_1$, $b_2=m_2l_2$; for our arm $a_1=3$,
+$a_2=a_3=b_2=1$ and $b_1=2$. The gravity torque is
+$\tg=-\partial\mathcal{U}/\partial\thv$ for the potential energy
+$\mathcal{U}(\thv)=-g\,(b_1c_1+b_2c_{12})$.
+Since $a_2>0$ and
+$\det\bM(\thv)=m_2l_1^2l_2^2(m_1+m_2s_2^2)\ge
+m_1m_2l_1^2l_2^2>0$, $\bM(\thv)$ is positive definite, and hence
+invertible, for every $\thv$.
 
-Compared with \cite{underactuated}, the term
-$\boldsymbol{\tau}_{\mathrm{ext}}$ is added so that
-interaction with the environment can be studied. For
-our arm ($n=2$), with $c_2=\cos\theta_2$,
-$s_1=\sin\theta_1$, $s_2=\sin\theta_2$,
-$s_{12}=\sin(\theta_1+\theta_2)$,
+\subsection{State-space model}
 
-\[
-\adjustbox{max width=0.95\columnwidth}{$\displaystyle
-\mathbf{M}(\boldsymbol{\theta}) =
-\begin{bmatrix}
-(m_1+m_2)l_1^2 + m_2l_2^2 + 2m_2l_1l_2c_2
-&
-m_2l_2^2 + m_2l_1l_2c_2
-\\[6pt]
-m_2l_2^2 + m_2l_1l_2c_2
-&
-m_2l_2^2
-\end{bmatrix}
-$}
-\]
-
-\[
-\adjustbox{max width=0.95\columnwidth}{$\displaystyle
-\mathbf{C}(\boldsymbol{\theta},\dot{\boldsymbol{\theta}}) =
-\begin{bmatrix}
-0
-&
--m_2l_1l_2(2\dot{\theta}_1+\dot{\theta}_2)s_2
-\\[6pt]
-\frac{1}{2}m_2l_1l_2(2\dot{\theta}_1+\dot{\theta}_2)s_2
-&
--\frac{1}{2}m_2l_1l_2\dot{\theta}_1s_2
-\end{bmatrix}
-$}
-\]
-
-\[
-\adjustbox{max width=0.95\columnwidth}{$\displaystyle
-\boldsymbol{\tau}_g(\boldsymbol{\theta}) =
--g
-\begin{bmatrix}
-(m_1+m_2)l_1s_1 + m_2l_2s_{12}
-\\[6pt]
-m_2l_2s_{12}
-\end{bmatrix},
-\qquad
-\mathbf{B}=\mathbf{I}_2,
-$}
-\]
-
-so both joints are directly actuated. With the example
-values ($m_i=l_i=1$) these become
-
-\[
-\adjustbox{max width=0.95\columnwidth}{$\displaystyle
-\mathbf{M}=
-\begin{bmatrix}
-3+2c_2 & 1+c_2\\
-1+c_2 & 1
-\end{bmatrix},\quad
-\boldsymbol{\tau}_g=-g
-\begin{bmatrix}
-2s_1+s_{12}\\ s_{12}
-\end{bmatrix}.
-$}
-\]
-
-\begin{remark}
-The matrix $\mathbf{C}$ above reproduces the correct
-Coriolis force $\mathbf{C}\dot{\boldsymbol{\theta}}$, but it
-is not the Christoffel-symbol factorization, so
-$\dot{\mathbf{M}}-2\mathbf{C}$ is not skew-symmetric.
-This does not affect the equations of motion, the
-linearization, or the simulations below. The stability proof
-of Sec.~\ref{sec:impedance} needs only the scalar identity
-$\dot{\boldsymbol{\theta}}^{T}(\dot{\mathbf{M}}-2\mathbf{C})\dot{\boldsymbol{\theta}}=0$,
-which every valid $\mathbf{C}$ satisfies. An argument that
-applies $\dot{\mathbf{M}}-2\mathbf{C}$ to other vectors must instead
-use $\mathbf{C}_{\mathrm{ch}}=\begin{bsmallmatrix}
--h\dot{\theta}_2 & -h(\dot{\theta}_1+\dot{\theta}_2)\\
-h\dot{\theta}_1 & 0\end{bsmallmatrix}$ with
-$h=m_2l_1l_2s_2$, which gives the same
-$\mathbf{C}_{\mathrm{ch}}\dot{\boldsymbol{\theta}}$ and satisfies
-$\dot{\mathbf{M}}-2\mathbf{C}_{\mathrm{ch}}$ skew-symmetric.
-We verified both facts numerically.
-\end{remark}
-
-\textbf{Second-order form.}
-For strictly positive masses and link lengths,
-$\mathbf{M}(\boldsymbol{\theta})$ is positive definite
-and therefore invertible, so the EOM solve explicitly for
-the joint accelerations:
-
+Because~\eqref{eq:eom} is second order, the angles and velocities
+at time $t$, together with the inputs after $t$, determine the
+motion after $t$. We therefore take the \emph{state}
+$\bx=(x_1,x_2,x_3,x_4)\coloneqq(\theta_1,\theta_2,\dot\theta_1,
+\dot\theta_2)\in\mathbb{R}^4$ and write $\xt=(x_1,x_2)$ and
+$\xv=(x_3,x_4)$ for its angle and velocity parts. Solving~\eqref{eq:eom}
+for $\thvdd$ gives the state-space model
 \begin{equation}
-\adjustbox{max width=0.80\columnwidth}{$\displaystyle
-\ddot{\boldsymbol{\theta}} =
-\mathbf{M}(\boldsymbol{\theta})^{-1}
-\left[
--\mathbf{C}(\boldsymbol{\theta},\dot{\boldsymbol{\theta}})
-\dot{\boldsymbol{\theta}}
-+\boldsymbol{\tau}_g(\boldsymbol{\theta})
-+\mathbf{B}\mathbf{u}
-+\boldsymbol{\tau}_{\mathrm{ext}}
-\right].
-$}
-\label{eq:acceleration}
-\end{equation}
-
-\textbf{State-space form.}
-Stacking $\mathbf{x}=[\theta_1\ \theta_2\ \dot{\theta}_1\
-\dot{\theta}_2]^{T}=[\boldsymbol{\theta}^T\
-\dot{\boldsymbol{\theta}}^T]^T$ and setting
-$\boldsymbol{\tau}_{\mathrm{ext}}=\mathbf{0}$, the
-dynamics $\dot{\mathbf{x}}=\mathbf{f}(\mathbf{x},\mathbf{u})$
-are, explicitly,
-
-\begin{equation}
-\mathbf{f}(\mathbf{x},\mathbf{u})=
-\begin{bmatrix}
-\dot{\boldsymbol{\theta}}\\[2pt]
-\mathbf{M}(\boldsymbol{\theta})^{-1}
-\left[-\mathbf{C}(\boldsymbol{\theta},\dot{\boldsymbol{\theta}})
-\dot{\boldsymbol{\theta}}
-+\boldsymbol{\tau}_g(\boldsymbol{\theta})
-+\mathbf{B}\mathbf{u}\right]
-\end{bmatrix}.
+\dot\bx=\mathbf{f}(\bx,\bu,\bw)\coloneqq
+\begin{bmatrix}\xv\\
+\bM(\xt)^{-1}\mathbf{h}(\bx,\bu,\bw)\end{bmatrix},\quad
+\by=\bC\bx,
 \label{eq:f}
 \end{equation}
+where $\mathbf{h}(\bx,\bu,\bw)\coloneqq-\bc(\xt,\xv)+\tg(\xt)+\bu+\bw$
+and $\bC=[\bI_2\ \ \bzero_{2\times2}]$ (there is no feedthrough). The
+model has two inputs: the control $\bu$ and the disturbance $\bw$.
 
-The measured output is the pair of joint angles,
-$\mathbf{y}=\mathbf{C}_y\mathbf{x}$ with
-$\mathbf{C}_y=[\mathbf{I}_2\ \ \mathbf{0}_{2\times2}]$.
+\subsection{Equilibria}
+\label{sec:equilibria}
 
-\subsection{Open-Loop Linearization}
+Let $\bw=\bzero$. A pair $(\bar\bx,\bar\bu)$ is an equilibrium if
+$\mathbf{f}(\bar\bx,\bar\bu,\bzero)=\bzero$. The upper block
+of~\eqref{eq:f} gives $\bar\bx_v=\bzero$. Then
+$\bc(\bar\bx_\theta,\bzero)=\bzero$, and since $\bM$ is invertible the
+lower block gives $\bar\bu=-\tg(\bar\bx_\theta)$. Hence the equilibria
+are exactly
+\begin{equation}
+\bar\bx=\begin{bmatrix}\bar\thv\\ \bzero\end{bmatrix},\qquad
+\bar\bu=-\tg(\bar\thv),\qquad \bar\thv\in\mathbb{R}^2 \text{ arbitrary}:
+\label{eq:equilibria}
+\end{equation}
+every configuration can be held at rest by the constant torque that
+balances gravity there. We use two of them: the hanging pose
+$\bar\thv=\bzero$, where $\bar\bu=\bzero$ (motors off), and the target
+$\bar\thv=\thv_d$, where $\bar\bu=-\tg(\thv_d)=(25.49,\ 8.50)$~N$\cdot$m.
+
+\subsection{Linearization at an arbitrary equilibrium}
 \label{sec:linearization}
 
-The arm hanging straight down at rest with zero torque
-is an equilibrium \emph{state--input pair}
-$(\mathbf{x}^*,\mathbf{u}^*)=(\mathbf{0},\mathbf{0})$:
-the velocities are zero and
-$\boldsymbol{\tau}_g(\mathbf{0})=\mathbf{0}$, so
-$\mathbf{f}(\mathbf{x}^*,\mathbf{u}^*)=\mathbf{0}$.
-With $\delta\mathbf{x}=\mathbf{x}-\mathbf{x}^*$ and
-$\delta\mathbf{u}=\mathbf{u}-\mathbf{u}^*$, the
-first-order Taylor approximation is
-
+Fix an equilibrium~\eqref{eq:equilibria} and let
+$\delta\bx=\bx-\bar\bx$, $\delta\bu=\bu-\bar\bu$ and
+$\delta\by=\by-\bar\thv$ ($\bw$ is already a deviation from
+$\bar\bw=\bzero$). The first-order Taylor expansion of~\eqref{eq:f} is
 \begin{equation}
-\boxed{
-\delta\dot{\mathbf{x}}
-=
-\mathbf{A}\delta\mathbf{x}
-+
-\mathbf{B}_{\mathrm{lin}}\delta\mathbf{u},
-}
-\label{eq:linear_ss}
+\delta\dot\bx=\bA\,\delta\bx+\bB\,\delta\bu+\bE\,\bw,\qquad
+\delta\by=\bC\,\delta\bx,
+\label{eq:lin}
 \end{equation}
-
+where $\bA$, $\bB$ and $\bE$ are the Jacobians of $\mathbf{f}$ with
+respect to $\bx$, $\bu$ and $\bw$ at $(\bar\bx,\bar\bu,\bzero)$. The
+upper block of $\mathbf{f}$ is $\xv$, with Jacobians $[\bzero\ \bI]$,
+$\bzero$ and $\bzero$. The lower block is $\bM(\xt)^{-1}\mathbf{h}$.
+By the product rule,
+$\partial(\bM^{-1}\mathbf{h})/\partial x_j=(\partial\bM^{-1}/\partial
+x_j)\mathbf{h}+\bM^{-1}\partial\mathbf{h}/\partial x_j$, and the first
+term vanishes because $\mathbf{h}(\bar\bx,\bar\bu,\bzero)=\bzero$.
+Each entry of $\bc$ is a product of two velocities times
+$a_3\sin x_2$, so its partial derivatives with respect to all four
+states contain a velocity factor and vanish at $\bar\bx_v=\bzero$; for
+example,
+$\partial\bc/\partial\xv=a_3\sin x_2\begin{bsmallmatrix}-2x_4 &
+-2x_3-2x_4\\ 2x_3 & 0\end{bsmallmatrix}$. What remains is
+$\partial\mathbf{h}/\partial\xt=\bG(\bar\thv)$, where
 \[
-\mathbf{A}=\left.\frac{\partial\mathbf{f}}
-{\partial\mathbf{x}}\right|_{(\mathbf{x}^*,\mathbf{u}^*)},
-\qquad
-\mathbf{B}_{\mathrm{lin}}=\left.\frac{\partial\mathbf{f}}
-{\partial\mathbf{u}}\right|_{(\mathbf{x}^*,\mathbf{u}^*)}.
+\bG(\thv)\coloneqq\frac{\partial\tg}{\partial\thv}
+=-g\begin{bmatrix}b_1c_1+b_2c_{12} & b_2c_{12}\\
+b_2c_{12} & b_2c_{12}\end{bmatrix},
 \]
-
-Write the lower block of~\eqref{eq:f} as
-$\mathbf{M}^{-1}\mathbf{h}$ with
-$\mathbf{h}=-\mathbf{C}\dot{\boldsymbol{\theta}}
-+\boldsymbol{\tau}_g+\mathbf{B}\mathbf{u}$. Then
-$\partial(\mathbf{M}^{-1}\mathbf{h})/\partial\boldsymbol{\theta}
-=(\partial\mathbf{M}^{-1}/\partial\boldsymbol{\theta})\,\mathbf{h}
-+\mathbf{M}^{-1}\,\partial\mathbf{h}/\partial\boldsymbol{\theta}$,
-and the first term vanishes because
-$\mathbf{h}(\mathbf{x}^*,\mathbf{u}^*)=\mathbf{0}$.
-The Coriolis term $\mathbf{C}\dot{\boldsymbol{\theta}}$
-is a sum of products $\dot{\theta}_i\dot{\theta}_j$ with
-coefficients depending on $\theta_2$. Its derivative with
-respect to $\boldsymbol{\theta}$ is therefore proportional to
-$\dot{\theta}_i\dot{\theta}_j$, and its derivative with
-respect to $\dot{\boldsymbol{\theta}}$ is linear in
-$\dot{\boldsymbol{\theta}}$; both are zero at
-$\dot{\boldsymbol{\theta}}=\mathbf{0}$. Only gravity
-contributes, giving
-
+and $\partial\mathbf{h}/\partial\bu=\partial\mathbf{h}/\partial\bw=\bI$.
+With $\bar\bM=\bM(\bar\thv)$ and $\bar\bG=\bG(\bar\thv)$,
 \begin{equation}
-\mathbf{A}=
-\begin{bmatrix}
-\mathbf{0} & \mathbf{I}_2\\
-\mathbf{K}_g & \mathbf{0}
-\end{bmatrix},
-\quad
-\mathbf{B}_{\mathrm{lin}}=
-\begin{bmatrix}
-\mathbf{0}\\ \mathbf{M}_0^{-1}\mathbf{B}
-\end{bmatrix},
-\quad
-\mathbf{K}_g=\mathbf{M}_0^{-1}\mathbf{G},
+\bA=\begin{bmatrix}\bzero & \bI_2\\ \bar\bM^{-1}\bar\bG & \bzero\end{bmatrix},
+\qquad
+\bB=\bE=\begin{bmatrix}\bzero\\ \bar\bM^{-1}\end{bmatrix}.
 \label{eq:AB}
 \end{equation}
+We checked~\eqref{eq:AB} against numerical Jacobians of~\eqref{eq:f}
+at 100 random equilibria. For our arm the two equilibria give
+\begin{align*}
+\bar\thv=\bzero:\ \ &
+\bar\bM^{-1}\bar\bG=g\begin{bmatrix}-1&1\\1&-3\end{bmatrix},\
+\bar\bM^{-1}=\begin{bmatrix}1&-2\\-2&5\end{bmatrix};\\
+\bar\thv=\thv_d:\ \ &
+\bar\bM^{-1}\bar\bG=\begin{bmatrix}-7.01&-1.40\\15.42&7.01\end{bmatrix}\ \mathrm{s}^{-2},\\
+&\bar\bM^{-1}=\begin{bmatrix}0.571&-0.857\\-0.857&2.286\end{bmatrix}\ \mathrm{kg^{-1}m^{-2}}.
+\end{align*}
 
-where $\mathbf{M}_0=\mathbf{M}(\mathbf{0})$ and
-$\mathbf{G}=\partial\boldsymbol{\tau}_g/\partial
-\boldsymbol{\theta}|_{\mathbf{0}}$, namely
-
-\[
-\adjustbox{max width=0.95\columnwidth}{$\displaystyle
-\mathbf{M}_0=
-\begin{bmatrix}
-(m_1+m_2)l_1^2+m_2l_2^2+2m_2l_1l_2 & m_2l_2(l_1+l_2)\\
-m_2l_2(l_1+l_2) & m_2l_2^2
-\end{bmatrix},
-\
-\mathbf{G}=-g
-\begin{bmatrix}
-(m_1+m_2)l_1+m_2l_2 & m_2l_2\\
-m_2l_2 & m_2l_2
-\end{bmatrix}.
-$}
-\]
-
-\textbf{Example values.} For $m_i=l_i=1$ and
-$g=9.81$: $\mathbf{M}_0=\begin{bsmallmatrix}5&2\\2&1\end{bsmallmatrix}$,
-$\mathbf{M}_0^{-1}=\begin{bsmallmatrix}1&-2\\-2&5\end{bsmallmatrix}$,
-$\mathbf{G}=-g\begin{bsmallmatrix}3&1\\1&1\end{bsmallmatrix}$, so
-
-\[
-\adjustbox{max width=0.95\columnwidth}{$\displaystyle
-\mathbf{A}=
-\begin{bmatrix}
-0&0&1&0\\
-0&0&0&1\\
--9.81&9.81&0&0\\
-9.81&-29.43&0&0
-\end{bmatrix},
-\quad
-\mathbf{B}_{\mathrm{lin}}=
-\begin{bmatrix}
-0&0\\0&0\\1&-2\\-2&5
-\end{bmatrix}.
-$}
-\]
-
-\textbf{Other operating points.} Any rest configuration
-$\boldsymbol{\theta}^*$ can be held still by the constant torque
-$\mathbf{u}^*=-\boldsymbol{\tau}_g(\boldsymbol{\theta}^*)$, which
-cancels gravity there. So
-$(\mathbf{x}^*,\mathbf{u}^*)=([\boldsymbol{\theta}^{*T}\ \mathbf{0}^T]^T,
--\boldsymbol{\tau}_g(\boldsymbol{\theta}^*))$ is also an equilibrium
-pair. Since $\mathbf{h}$ again vanishes there, the same calculation
-gives~\eqref{eq:AB} with $\mathbf{M}_0$ and $\mathbf{G}$ replaced by
-$\mathbf{M}(\boldsymbol{\theta}^*)$ and
-$\partial\boldsymbol{\tau}_g/\partial\boldsymbol{\theta}|_{\boldsymbol{\theta}^*}$.
-The controller of Sec.~\ref{sec:impedance} holds the arm at its
-target in exactly this way, and Sec.~\ref{sec:linear_cl} uses this
-linearization.
-
-\subsection{Open-Loop Analysis of the Hanging Arm}
+\section{Open-Loop Analysis}
 \label{sec:openloop}
 
-We now analyze the linearization~\eqref{eq:linear_ss} at the
-hanging equilibrium, where the arm rests when the motors are
-off. We ask three questions. Does the arm return to rest after a
-disturbance (stability)? Can the two motors drive it to any
-nearby state (controllability)? Do the measured angles determine
-the whole state (observability)?
+We ask whether the arm needs feedback and whether linear output
+feedback can provide it.
 
-\textbf{Stability.} Because of the block form~\eqref{eq:AB},
-$\lambda$ is an eigenvalue of $\mathbf{A}$ if and only if
-$\det(\lambda^2\mathbf{I}-\mathbf{K}_g)=0$. For the example arm
-this gives
-\[
-\det(\lambda\mathbf{I}-\mathbf{A})=\lambda^4+4g\lambda^2+2g^2,
-\]
-so $\lambda^2=-g(2\mp\sqrt2)$ and the eigenvalues are
-$\pm j2.40$ and $\pm j5.79$~rad/s. They are purely imaginary for
-any masses and lengths. $\mathbf{G}$ is symmetric negative
-definite and $\mathbf{M}_0$ is positive definite, so
-$\mathbf{K}_g=\mathbf{M}_0^{-1}\mathbf{G}$ is similar to the
-symmetric negative definite matrix
-$\mathbf{M}_0^{-1/2}\mathbf{G}\mathbf{M}_0^{-1/2}$. It therefore has
-real negative eigenvalues $-\mu_i$, and $\lambda=\pm j\sqrt{\mu_i}$.
-The mode shapes, the eigenvectors of $\mathbf{K}_g$, are
-$(\theta_1,\theta_2)\propto(1,\,0.41)$ at 2.40~rad/s, the whole arm
-swinging together, and $(1,\,-2.41)$ at 5.79~rad/s, the forearm
-swinging against the upper arm. These are the two normal modes of
-a double pendulum.
-
-With every eigenvalue on the imaginary axis, the linearization is
-marginally stable: a small disturbance starts an oscillation that
-neither grows nor decays. Lyapunov's indirect method cannot decide
-the stability of the nonlinear arm in this
-case~\cite{khalil2002}, so we use the total energy
-$E=\tfrac12\dot{\boldsymbol{\theta}}^{T}\mathbf{M}(\boldsymbol{\theta})
-\dot{\boldsymbol{\theta}}+P(\boldsymbol{\theta})$ instead, where $P$ is
-the potential energy and
-$\boldsymbol{\tau}_g=-\partial P/\partial\boldsymbol{\theta}$. Since
-$\partial^2P/\partial\boldsymbol{\theta}^2=-\mathbf{G}$ is positive
-definite at $\boldsymbol{\theta}=\mathbf{0}$, $E$ has a strict local
-minimum at the hanging state. The model has no friction, so with
-$\mathbf{u}=\mathbf{0}$, $E$ is constant along every trajectory. Thus
-$E-E(\mathbf{0})$ is a Lyapunov function with $\dot E=0$. The hanging
-equilibrium is stable, but not asymptotically stable: a disturbed
-arm keeps its energy and never comes to rest.
-
-\begin{figure}[!t]
+\begin{figure}[t]
 \centering
-\includegraphics[width=\columnwidth]{figures/openloop.png}
-\caption{Open loop: the arm released from rest with the motors off
-($\mathbf{u}=\mathbf{0}$). Solid: full nonlinear model~\eqref{eq:f}.
-Dashed: its linearization~\eqref{eq:linear_ss} about the hanging
-position, started from the same state. Neither decays, so the
-hanging equilibrium is only marginally stable. The linearization is
-accurate for the small release (top) but not for the large one
-(bottom), where the nonlinear arm swings more slowly.}
+\includegraphics[width=\columnwidth]{figures/openloop.pdf}
+\caption{Open loop: does the linearization predict the nonlinear arm?
+(a) Hanging pose with the motors off, released from rest at
+$\thv=(A,0)$; $\theta_1$ is divided by $A$, so the linearization gives
+one curve for every $A$. For $A=0.1$~rad the curves differ by at most
+1.4~mrad in 10~s; for $A=1$~rad the nonlinear arm swings more slowly.
+Neither decays. (b) Target pose with the constant torque $\bar\bu$,
+released 0.01~rad from $\thv_d$. The deviation
+$\delta\thv=\thv-\thv_d$ grows as $e^{2.29t}$; the difference
+between the two models grows twice as fast on this log scale.}
 \label{fig:openloop}
 \end{figure}
 
-Fig.~\ref{fig:openloop} shows a concrete scenario: the arm is
-released from rest at $\theta_1=0.1$ or $1.0$~rad with the motors
-off. We simulate both the full nonlinear model~\eqref{eq:f} and the
-linearization~\eqref{eq:linear_ss} from the same initial state.
-Neither decays, and the energy of the nonlinear simulation stays
-constant to within $10^{-8}$~J. After the small release the two
-models agree to 1.4\% of the release angle over 10~s. After the
-large release the nonlinear arm swings more slowly than the
-linearization predicts (2.25 versus 2.41~rad/s for the whole-arm
-mode), as a pendulum does at large amplitude, and within a few
-swings the two are out of phase. The open-loop linearization is
-therefore accurate only near the hanging position. The point that
-matters for design is that the open loop never settles, so the
-controller must add damping.
+\subsection{Hanging pose with the motors off}
+\label{sec:hanging}
 
-\textbf{Controllability.} The controllability matrix is
-$\mathcal{C}=[\mathbf{B}_{\mathrm{lin}}\ \ \mathbf{A}\mathbf{B}_{\mathrm{lin}}\
-\ \mathbf{A}^2\mathbf{B}_{\mathrm{lin}}\ \ \mathbf{A}^3\mathbf{B}_{\mathrm{lin}}]
-\in\mathbb{R}^{4\times8}$. By~\eqref{eq:AB}, its first four columns
-are
+At $\bar\thv=\bzero$, $\bar\bu=\bzero$, the characteristic polynomial
+of $\bA$ is $\lambda^4+4g\lambda^2+2g^2$, with roots
+$\pm j2.40$ and $\pm j5.79$~rad/s. The four eigenvalues are distinct,
+so $\bA$ is diagonalizable and every Jordan block is $1\times1$. Since
+all eigenvalues have zero real part, the linearization is Lyapunov
+stable but not asymptotically stable~\cite{ece717notes}: each mode
+oscillates with constant amplitude.
+
+This does not settle the stability of the nonlinear arm. We use the
+following linearization theorem, stated in~\cite{ece717notes} with the
+Hartman--Grobman theorem: if $\mathbf{f}(\bar\bx)=\bzero$ and
+$\bA=\partial\mathbf{f}/\partial\bx(\bar\bx)$, then $\bar\bx$ is locally
+exponentially stable if every eigenvalue of $\bA$ has negative real
+part, and unstable if some eigenvalue has positive real part. Here all
+eigenvalues have zero real part, so the theorem does not decide, and
+we apply Lyapunov's
+theorem~\cite{ece717notes} directly with the total energy, the
+kinetic plus the potential energy relative to the hanging pose,
 \[
-\adjustbox{max width=0.95\columnwidth}{$\displaystyle
-[\mathbf{B}_{\mathrm{lin}}\ \ \mathbf{A}\mathbf{B}_{\mathrm{lin}}]
-=\begin{bmatrix}\mathbf{0}&\mathbf{M}_0^{-1}\\
-\mathbf{M}_0^{-1}&\mathbf{0}\end{bmatrix}
-=\begin{bmatrix}0&0&1&-2\\0&0&-2&5\\1&-2&0&0\\-2&5&0&0\end{bmatrix},
-$}
+\mathcal{V}(\bx)=\tfrac12\xv^{T}\bM(\xt)\xv+
+g\big[b_1(1-\cos x_1)+b_2\big(1-\cos(x_1+x_2)\big)\big],
 \]
-whose determinant is $(\det\mathbf{M}_0^{-1})^2=1$. Hence
-$\operatorname{rank}\mathcal{C}=4$ and
-$(\mathbf{A},\mathbf{B}_{\mathrm{lin}})$ is controllable. Physically,
-a torque sets the joint accelerations directly
-($\mathbf{B}_{\mathrm{lin}}$) and, one integration later, moves the
-angles ($\mathbf{A}\mathbf{B}_{\mathrm{lin}}$). With a motor at each
-joint, the two motors can therefore steer the arm to any
-combination of angles and velocities near the hanging position. By
-the pole-placement theorem~\cite{chen1999}, a linear state feedback
-$\delta\mathbf{u}=\mathbf{F}\delta\mathbf{x}$ can then place the
-eigenvalues of $\mathbf{A}+\mathbf{B}_{\mathrm{lin}}\mathbf{F}$
-anywhere (in complex-conjugate pairs), in particular in the open
-left half-plane, adding the damping the open loop lacks. The
-argument uses only that $\mathbf{M}_0$ is invertible. It therefore
-holds at every rest configuration $\boldsymbol{\theta}^*$ of
-Sec.~\ref{sec:linearization}, including the controller's target.
-
-\textbf{Observability.} With $\mathbf{y}=\mathbf{C}_y\mathbf{x}$ and
-$\mathbf{C}_y=[\mathbf{I}_2\ \ \mathbf{0}]$, we have
-$\mathbf{C}_y\mathbf{A}=[\mathbf{0}\ \ \mathbf{I}_2]$. The
-observability matrix $\mathcal{O}\in\mathbb{R}^{8\times4}$ stacks the
-block rows $\mathbf{C}_y\mathbf{A}^k$, $k=0,\dots,3$, so its first two
-block rows already form $\mathbf{I}_4$. Hence
-$\operatorname{rank}\mathcal{O}=4$ and
-$(\mathbf{A},\mathbf{C}_y)$ is observable. Physically, the velocities
-are the time derivatives of the measured angles, so the history of
-the angles determines the whole state. An observer could estimate
-$\dot{\boldsymbol{\theta}}$ from $\boldsymbol{\theta}$ alone, with the
-eigenvalues of its error dynamics placed at will. The controller of
-Sec.~\ref{sec:impedance} uses $\dot{\boldsymbol{\theta}}$. We assume
-it is measured directly and do not build an observer, but
-observability says that angle sensors alone would suffice. Like
-controllability, this holds at every rest configuration.
-
-\textbf{Stabilizability and detectability.} A controllable pair is
-stabilizable and an observable pair is detectable~\cite{chen1999},
-so both properties hold here and need no separate test.
-
-\textbf{Summary.} The arm does not settle on its own, the motors
-can move every mode, and the angle measurements determine the
-state. Feedback that adds damping is therefore both needed and
-possible. Sec.~\ref{sec:impedance} constructs it.
-
-\section{Impedance Control}
-\label{sec:impedance}
-
-Sec.~\ref{sec:openloop} showed that the controller must add damping
-and that feedback can do so. We first build the controller from the
-nonlinear model and prove it globally stable. We then linearize the
-closed loop (Sec.~\ref{sec:linear_cl}) to see how the gains set its
-speed and damping. The nonlinear analysis says the design is stable
-for any positive definite gains; the linear analysis tells us which
-gains to pick.
-
-\subsection{Control law and closed loop}
-
-Let $\boldsymbol{\theta}_d$ be a desired (constant) joint
-configuration. We apply the torque law
-
-\begin{equation}
-\boxed{
-\mathbf{u} = -\boldsymbol{\tau}_g(\boldsymbol{\theta})
-+\mathbf{K}(\boldsymbol{\theta}_d-\boldsymbol{\theta})
--\mathbf{D}\dot{\boldsymbol{\theta}},
-}
-\label{eq:impedance}
-\end{equation}
-
-where $\mathbf{K},\mathbf{D}\in\mathbb{R}^{2\times2}$
-are symmetric positive definite stiffness and damping
-gains. The first term cancels gravity, and the other two
-act as a virtual spring and damper that pull the arm toward
-$\boldsymbol{\theta}_d$. Substituting into~\eqref{eq:eom} gives
-the closed loop
-
-\begin{equation}
-\mathbf{M}(\boldsymbol{\theta})\ddot{\boldsymbol{\theta}}
-+\left(\mathbf{C}(\boldsymbol{\theta},\dot{\boldsymbol{\theta}})
-+\mathbf{D}\right)\dot{\boldsymbol{\theta}}
-+\mathbf{K}\mathbf{e}
-=\boldsymbol{\tau}_{\mathrm{ext}},
-\qquad
-\mathbf{e}=\boldsymbol{\theta}-\boldsymbol{\theta}_d .
-\label{eq:cl_nl}
-\end{equation}
-
-\textbf{Static stiffness.} If $\boldsymbol{\tau}_{\mathrm{ext}}$
-is constant and the arm comes to rest, the first two terms
-of~\eqref{eq:cl_nl} vanish and
-\begin{equation}
-\mathbf{K}\mathbf{e}=\boldsymbol{\tau}_{\mathrm{ext}}
-\quad\Longleftrightarrow\quad
-\mathbf{e}=\mathbf{K}^{-1}\boldsymbol{\tau}_{\mathrm{ext}} .
-\label{eq:static}
-\end{equation}
-The deflection depends only on the chosen stiffness, not on
-the masses, the pose or gravity. This is part~(ii) of the
-control objective in Sec.~\ref{sec:objective}.
-
-\subsection{Global stability and passivity}
-
-\begin{proposition}
-\label{prop:gas}
-Let $\mathbf{K}$ and $\mathbf{D}$ be symmetric positive definite
-and $\boldsymbol{\tau}_{\mathrm{ext}}=\mathbf{0}$. Then the
-equilibrium $(\boldsymbol{\theta},\dot{\boldsymbol{\theta}})=
-(\boldsymbol{\theta}_d,\mathbf{0})$ of~\eqref{eq:cl_nl} is globally
-asymptotically stable. For any
-$\boldsymbol{\tau}_{\mathrm{ext}}(t)$, the function $V$ below
-satisfies
-$\dot V\le\dot{\boldsymbol{\theta}}^{T}\boldsymbol{\tau}_{\mathrm{ext}}$.
-\end{proposition}
-
-\textit{Proof.} Take the kinetic energy plus the energy stored
-in the virtual spring,
-\begin{equation}
-V=\tfrac12\dot{\boldsymbol{\theta}}^{T}\mathbf{M}(\boldsymbol{\theta})
-\dot{\boldsymbol{\theta}}+\tfrac12\mathbf{e}^{T}\mathbf{K}\mathbf{e}.
-\label{eq:lyap}
-\end{equation}
-Since $\det\mathbf{M}=m_2l_1^2l_2^2(m_1+m_2\sin^2\theta_2)\ge
-m_1m_2l_1^2l_2^2>0$ and the entries of $\mathbf{M}$ are bounded,
-the smallest eigenvalue of $\mathbf{M}(\boldsymbol{\theta})$ is
-bounded below by a positive constant. Hence $V$ is positive
-definite and radially unbounded in
-$(\mathbf{e},\dot{\boldsymbol{\theta}})$. Along~\eqref{eq:cl_nl},
+on the open set $\mathcal{S}=\{\bx:|x_1|<\pi,\ |x_1+x_2|<\pi\}$, which
+contains $\bar\bx=\bzero$.
+(i) $\mathcal{V}(\bzero)=0$. For $\bx\in\mathcal{S}$ the potential term
+is positive unless $x_1=x_1+x_2=0$, i.e.\ $\xt=\bzero$, and the kinetic
+term is positive unless $\xv=\bzero$ because $\bM\succ0$; so
+$\mathcal{V}(\bx)>0$ on $\mathcal{S}\setminus\{\bzero\}$.
+(ii) The derivative of $\mathcal{V}$ along solutions is
+$\dot{\mathcal{V}}(\bx)=\nabla\mathcal{V}(\bx)^{T}\mathbf{f}(\bx,\bzero,\bzero)$.
+With $\partial\mathcal{U}/\partial\thv=-\tg$,
 \[
-\dot V=-\dot{\boldsymbol{\theta}}^{T}\mathbf{D}\dot{\boldsymbol{\theta}}
-+\dot{\boldsymbol{\theta}}^{T}\boldsymbol{\tau}_{\mathrm{ext}}
-+\dot{\boldsymbol{\theta}}^{T}\big(\tfrac12\dot{\mathbf{M}}-\mathbf{C}\big)
-\dot{\boldsymbol{\theta}}.
+\begin{aligned}
+\dot{\mathcal{V}}&=\xv^{T}\bM\dot\bx_v+\tfrac12\xv^{T}\dot\bM\xv
+-\tg^{T}\xv\\
+&=-\xv^{T}\bc+\tfrac12\xv^{T}\dot\bM\xv,
+\end{aligned}
 \]
-The last term is zero. With $\mathbf{u}=\mathbf{0}$ and
-$\boldsymbol{\tau}_{\mathrm{ext}}=\mathbf{0}$ the open-loop energy
-$E$ of Sec.~\ref{sec:openloop}
-has $\dot E=\dot{\boldsymbol{\theta}}^{T}(\tfrac12\dot{\mathbf{M}}-\mathbf{C})
-\dot{\boldsymbol{\theta}}$, and $E$ is conserved for every state.
-This uses only the vector $\mathbf{C}\dot{\boldsymbol{\theta}}$, so it
-holds for the $\mathbf{C}$ of Sec.~\ref{sec:model} (Remark~1);
-numerically the term is below $5\times10^{-9}$. Thus
-$\dot V\le\dot{\boldsymbol{\theta}}^{T}\boldsymbol{\tau}_{\mathrm{ext}}$,
-and with $\boldsymbol{\tau}_{\mathrm{ext}}=\mathbf{0}$,
-$\dot V=-\dot{\boldsymbol{\theta}}^{T}\mathbf{D}\dot{\boldsymbol{\theta}}\le0$.
-On the set $\dot V=0$ we have $\dot{\boldsymbol{\theta}}\equiv\mathbf{0}$,
-so $\ddot{\boldsymbol{\theta}}\equiv\mathbf{0}$ and~\eqref{eq:cl_nl}
-gives $\mathbf{K}\mathbf{e}=\mathbf{0}$, i.e.\ $\mathbf{e}=\mathbf{0}$.
-The largest invariant set in $\{\dot V=0\}$ is the equilibrium,
-and LaSalle's invariance principle~\cite{khalil2002} gives global
-asymptotic stability. \hfill$\square$
+using $\bM\dot\bx_v=-\bc+\tg$ from~\eqref{eq:f} and
+$\dot\bM=(\partial\bM/\partial x_2)\,x_4=-a_3\sin x_2\,x_4
+\begin{bsmallmatrix}2&1\\1&0\end{bsmallmatrix}$. From the expressions
+above, $\xv^{T}\bc=-a_3\sin x_2\,x_3x_4(x_3+x_4)$ and
+also $\tfrac12\xv^{T}\dot\bM\xv=-a_3\sin x_2\,x_3x_4(x_3+x_4)$. Hence
+$\dot{\mathcal{V}}(\bx)=0$ for every $\bx$, so the hanging equilibrium
+of the nonlinear arm is Lyapunov stable. It is not asymptotically
+stable: along any solution starting in
+$\mathcal{S}\setminus\{\bzero\}$, $\mathcal{V}$ keeps its positive
+initial value, so the solution cannot converge to $\bzero$. Physically,
+energy is conserved and the released arm never comes to rest.
 
-Two consequences matter below. First, the proof is unchanged
-if $\mathbf{D}$ is replaced by a symmetric matrix function
-$\mathbf{D}(\boldsymbol{\theta})$ whose eigenvalues are bounded below
-by a positive constant. Second, the inequality
-$\dot V\le\dot{\boldsymbol{\theta}}^{T}\boldsymbol{\tau}_{\mathrm{ext}}$
-says the closed loop is \emph{passive} from
-$\boldsymbol{\tau}_{\mathrm{ext}}$ to $\dot{\boldsymbol{\theta}}$
-with storage $V$~\cite{khalil2002,spong2006}. Over any time
-interval the arm can return no more energy than it stored
-initially plus what the environment put in. The feedback
-connection of passive systems is again passive~\cite{khalil2002},
-so when the arm touches a passive environment (a spring, a
-damper, a mass) the energy stored in the two together cannot
-grow. This is the property that makes impedance control safe in
-contact~\cite{hogan1985impedance}.
+Fig.~\ref{fig:openloop}(a) simulates both models after a release from
+rest. Neither decays, and the energy of the nonlinear simulation is
+constant to within $10^{-9}$~J. For a 0.1~rad release the two models differ
+by at most 1.4\% of the release angle over 10~s, which is invisible at
+the scale of the plot. For a 1~rad release the nonlinear arm swings
+at about 2.3~rad/s instead of 2.40~rad/s and drifts out of phase. The
+linearization discards terms of second and higher order in $\delta\bx$,
+so its relative error shrinks with the size of the motion.
 
-\subsection{Linearized closed loop and choice of gains}
-\label{sec:linear_cl}
+\subsection{Target pose with a constant holding torque}
+\label{sec:target_ol}
 
-Proposition~\ref{prop:gas} holds for every pair of positive
-definite gains, so it cannot tell us which pair to use. It says
-nothing about how fast the arm reaches $\boldsymbol{\theta}_d$ or how
-much it overshoots. For that we linearize.
+At $\bar\thv=\thv_d$ with $\bu=\bar\bu$ the characteristic polynomial
+of $\bA$ is $\lambda^4-2g^2/7$, with roots $\pm2.29$ and
+$\pm j2.29$~s$^{-1}$. The eigenvalue $+2.29$ has positive real part,
+so the linearization is unstable, and by the linearization theorem
+of Sec.~\ref{sec:hanging} the equilibrium of the nonlinear arm is
+unstable as well.
+Fig.~\ref{fig:openloop}(b) shows the arm falling, mostly at the
+elbow, after a 0.01~rad release. The two models agree to within 10\%
+until the deviation reaches 0.6~rad at $t=1.9$~s; their difference
+grows at twice the exponential rate because it is quadratic in the
+deviation. So the torque $\bar\bu$ alone cannot hold the arm at
+$\thv_d$: feedback is required.
 
-\textbf{Link to the open-loop linearization.} At the target, the
-law~\eqref{eq:impedance} applies
-$\mathbf{u}^*=-\boldsymbol{\tau}_g(\boldsymbol{\theta}_d)$, the holding
-torque of Sec.~\ref{sec:linearization} with
-$\boldsymbol{\theta}^*=\boldsymbol{\theta}_d$. Let
-$\mathbf{M}_d=\mathbf{M}(\boldsymbol{\theta}_d)$,
-$\mathbf{G}_d=\partial\boldsymbol{\tau}_g/\partial\boldsymbol{\theta}|_{\boldsymbol{\theta}_d}$,
-and let $\mathbf{A}_d$, $\mathbf{B}_d$ be the open-loop
-linearization~\eqref{eq:AB} at this point: the lower block row of
-$\mathbf{A}_d$ is $[\mathbf{M}_d^{-1}\mathbf{G}_d\ \ \mathbf{0}]$ and
-$\mathbf{B}_d=[\mathbf{0};\ \mathbf{M}_d^{-1}]$. Linearizing the
-law~\eqref{eq:impedance} about
-$\mathbf{x}^*=[\boldsymbol{\theta}_d^T\ \mathbf{0}^T]^T$ gives the
-state feedback
+\subsection{Controllability and observability}
+\label{sec:ctrb_obsv}
+
+From~\eqref{eq:AB}, at every equilibrium
+\[
+[\bB\ \ \bA\bB]=\begin{bmatrix}\bzero & \bar\bM^{-1}\\ \bar\bM^{-1}
+& \bzero\end{bmatrix},\qquad
+\begin{bmatrix}\bC\\ \bC\bA\end{bmatrix}=\bI_4 .
+\]
+The first matrix is invertible because $\bar\bM$ is. Hence the
+controllability matrix $[\bB\ \bA\bB\ \bA^2\bB\ \bA^3\bB]$ and the
+observability matrix, which contain these as submatrices, both have
+rank 4: $(\bA,\bB)$ is controllable and $(\bA,\bC)$ is
+observable~\cite{ece717notes}, and therefore also stabilizable and
+detectable. These are the hypotheses of the LQR and Kalman-filter
+theorems used in Sec.~\ref{sec:design}; they guarantee a gain $\bK$
+with $\bA+\bB\bK$ Hurwitz and a gain $\bL$ with $\bA+\bL\bC$ Hurwitz,
+i.e.\ a stabilizing output-feedback controller exists. Because they
+hold at every $\bar\thv$, the design below applies to any target.
+
+\section{Controller Design}
+\label{sec:design}
+
+From here on, $\bA,\bB,\bE,\bC$ denote the linearization~\eqref{eq:AB}
+at the target, $\bar\bx=(\thv_d,\bzero)$, $\bar\bu=-\tg(\thv_d)$.
+Following~\cite{ece717notes} we steer $\bx$ to the equilibrium
+$\bar\bx$ with the input $\bu=\bar\bu+\bK\,\delta\hat\bx$, where
+$\delta\hat\bx$ is an estimate of $\delta\bx$ from the measured angles.
+
+\subsection{State feedback by LQR}
+\label{sec:lqr}
+
+The gain $\bK$ minimizes
+$J=\int_0^\infty(\delta\bx^{T}\bQ\,\delta\bx+\delta\bu^{T}\bR\,\delta\bu)\,dt$
+for the linearization with $\bw=\bzero$. We set
+$\bQ=\mathrm{diag}(q_\theta\bI_2,q_v\bI_2)$ and $\bR=r\bI_2$ by
+Bryson's rule~\cite{bryson1975}, $q_\theta=1/\Delta_\theta^2$,
+$q_v=1/\Delta_v^2$, $r=1/\Delta_u^2$, where $\Delta_\theta=0.1$~rad,
+$\Delta_v=1$~rad/s and $\Delta_u=10$~N$\cdot$m are the angle error,
+velocity and torque deviation we consider acceptable. Since
+$(\bA,\bB)$ is stabilizable and $\bQ\succ0$ makes $(\bA,\bQ^{1/2})$
+observable, the Riccati equation
+$\bA^{T}\bP+\bP\bA+\bQ-\bP\bB\bR^{-1}\bB^{T}\bP=\bzero$ has a unique
+solution $\bP\succ0$, and $\bK=-\bR^{-1}\bB^{T}\bP$ makes $\bA+\bB\bK$
+Hurwitz~\cite{ece717notes}. We obtain
+\[
+\bK=\begin{bmatrix}-95.3&-2.0&-28.7&-6.5\\-7.8&-105.1&-7.8&-16.5\end{bmatrix},
+\]
+in N$\cdot$m/rad (first two columns) and N$\cdot$m$\cdot$s/rad, with
+closed-loop eigenvalues $-3.47\pm j3.12$, $-11.0$ and $-24.0$~s$^{-1}$.
+The slowest pair has damping ratio 0.74, and its envelope decays as
+$e^{-3.47t}$ (time constant 0.29~s).
+
+\textbf{Stiffness.} Partition $\bK=[\bK_1\ \bK_2]$ with
+$\bK_1,\bK_2\in\mathbb{R}^{2\times2}$. With $\delta\bu=\bK\delta\bx$
+and a constant $\bar\bw$, an equilibrium of
+$\delta\dot\bx=(\bA+\bB\bK)\delta\bx+\bE\bar\bw$ has
+$\delta\thvd=\bzero$ and
+$\bar\bM^{-1}[(\bar\bG+\bK_1)\delta\thv+\bar\bw]=\bzero$, i.e.
 \begin{equation}
-\delta\mathbf{u}=\mathbf{F}\,\delta\mathbf{x},\qquad
-\mathbf{F}=-\big[\,\mathbf{G}_d+\mathbf{K}\ \ \ \mathbf{D}\,\big],
-\label{eq:F}
+\bS\,\delta\thv=\bar\bw,\qquad \bS\coloneqq-(\bar\bG+\bK_1).
+\label{eq:S}
 \end{equation}
-and applying it to the open loop gives
+The matrix $\bS$ is the static stiffness: the torque needed per unit
+deflection. For our design
+\[
+\bS=\begin{bmatrix}100.2&-2.9\\2.9&100.2\end{bmatrix}\ \mathrm{N\cdot m/rad},
+\]
+which meets (O2). This is no accident: for one joint modeled as
+$m\ddot q=u$, LQR with weights $q_\theta$ and $r$ gives exactly
+$K_1=-\sqrt{q_\theta/r}=-\Delta_u/\Delta_\theta$ for every $m$, so the
+ratio $\Delta_u/\Delta_\theta$ sets the stiffness. Coupling and gravity
+change it here by less than 3\%.
+
+\subsection{Kalman filter with an external-torque state}
+\label{sec:kalman}
+
+A filter built on $(\bA,\bC)$ alone treats $\bw$ as zero-mean noise.
+Under a constant push its estimate is then biased, the controller
+sees a smaller deflection than the true one, and the arm is softer
+than $\bS$ (Table~\ref{tab:filters}, first row). We therefore model
+the external torque as an unknown constant driven by noise,
+$\dot\bw=\mathbf{d}_w$, and estimate it with the state. The augmented
+state $\bz=(\delta\bx,\bw)\in\mathbb{R}^6$ obeys
 \begin{equation}
-\mathbf{A}_{cl}=\mathbf{A}_d+\mathbf{B}_d\mathbf{F}=
-\begin{bmatrix}
-\mathbf{0} & \mathbf{I}\\
--\mathbf{M}_d^{-1}\mathbf{K} & -\mathbf{M}_d^{-1}\mathbf{D}
-\end{bmatrix}.
+\dot\bz=\bA_a\bz+\bB_a\delta\bu+\mathbf{d},\qquad
+\delta\by=\bC_a\bz+\mathbf{n},
+\label{eq:aug}
+\end{equation}
+with $\bA_a=\begin{bsmallmatrix}\bA&\bE\\ \bzero&\bzero\end{bsmallmatrix}$,
+$\bB_a=\begin{bsmallmatrix}\bB\\ \bzero\end{bsmallmatrix}$,
+$\bC_a=[\bC\ \ \bzero]$, process noise $\mathbf{d}=(\bzero,\mathbf{d}_w)$
+and encoder noise $\mathbf{n}$.
+
+\textbf{Observability.} We use the PBH test~\cite{ece717notes}. Let
+$\lambda\in\mathbb{C}$ and $(\mathbf{v},\boldsymbol{\omega})\in
+\mathbb{C}^4\times\mathbb{C}^2$ with
+$(\bA_a-\lambda\bI)(\mathbf{v},\boldsymbol{\omega})=\bzero$ and
+$\bC_a(\mathbf{v},\boldsymbol{\omega})=\bzero$. The second condition
+gives $\mathbf{v}=(\bzero,\mathbf{v}_v)$. Rows 1--2 of the first then
+give $\mathbf{v}_v=\bzero$, and rows 3--4 give
+$\bar\bM^{-1}\boldsymbol{\omega}=\bzero$, so $\boldsymbol{\omega}=\bzero$.
+Hence $\mathrm{rank}\begin{bsmallmatrix}\bA_a-\lambda\bI\\
+\bC_a\end{bsmallmatrix}=6$ for every $\lambda$, and $(\bA_a,\bC_a)$ is
+observable: the angle measurements determine the velocities and the
+external torque.
+
+\textbf{Gain.} We take the measurement weight $\bV=v\bI_2$ with
+$v=10^{-9}$~rad$^2\cdot$s, which corresponds to encoder noise of
+standard deviation $10^{-3}$~rad sampled every 1~ms, and the process
+weight $\bW=\mathrm{diag}(\bzero_{4},q_w\bI_2)$ with
+$q_w=0.1$~N$^2$m$^2$/s. Only the ratio $q_w/v$ affects the gain: a
+larger ratio trusts the measurements more and gives a faster but
+noisier filter. The Kalman-filter theorem~\cite{ece717notes} requires
+$(\bA_a,\bC_a)$ detectable, which holds, and $(\bA_a,\bW^{1/2})$
+stabilizable, which holds because its controllability matrix contains
+$\begin{bsmallmatrix}\bzero&\bE&\bA\bE\\ \bI&\bzero&\bzero\end{bsmallmatrix}$
+and $[\bE\ \bA\bE]=[\bB\ \bA\bB]$ is invertible. Then
+$\bA_a\bP_o+\bP_o\bA_a^{T}+\bW-\bP_o\bC_a^{T}\bV^{-1}\bC_a\bP_o=\bzero$
+has a unique solution $\bP_o\succ0$, and $\bL=-\bP_o\bC_a^{T}\bV^{-1}$
+makes $\bA_a+\bL\bC_a$ Hurwitz. Its eigenvalues are $-6.47\pm j11.2$,
+$-12.9$, $-14.9\pm j25.8$ and $-29.8$~s$^{-1}$; the slowest decays
+1.9 times faster than the slowest controller mode. The filter is
+\begin{equation}
+\dot{\hat\bz}=\bA_a\hat\bz+\bB_a\delta\bu+\bL(\bC_a\hat\bz-\delta\by),
+\qquad \hat\bz=(\delta\hat\bx,\hat\bw).
+\label{eq:filter}
+\end{equation}
+We do not feed $\hat\bw$ back: cancelling the push would make the arm
+rigid and violate (O2). The estimate $\hat\bw$ is a by-product, a
+measurement of the contact torque without a force sensor.
+
+\subsection{Closed loop and stability}
+\label{sec:closedloop}
+
+The controller is~\eqref{eq:filter} with
+$\delta\bu=\bK_a\hat\bz$, $\bK_a=[\bK\ \ \bzero_{2\times2}]$, and
+$\bu=\bar\bu+\delta\bu$. Connected to the nonlinear arm it gives the
+closed loop with state $(\bx,\hat\bz)\in\mathbb{R}^{10}$,
+\begin{equation}
+\begin{aligned}
+\dot\bx&=\mathbf{f}(\bx,\bar\bu+\bK_a\hat\bz,\bw),\\
+\dot{\hat\bz}&=(\bA_a+\bB_a\bK_a+\bL\bC_a)\hat\bz-\bL(\bC\bx-\thv_d),
+\end{aligned}
+\label{eq:cl}
+\end{equation}
+which has the equilibrium $(\bar\bx,\bzero)$ when $\bw=\bzero$. We
+linearize~\eqref{eq:cl} directly. Its Jacobian at $(\bar\bx,\bzero)$
+is $\begin{bsmallmatrix}\bA&\bB\bK_a\\-\bL\bC&\bA_a+\bB_a\bK_a+\bL\bC_a
+\end{bsmallmatrix}$. Let $\boldsymbol{\Pi}=\begin{bsmallmatrix}\bI_4\\
+\bzero\end{bsmallmatrix}$ and change to the coordinates
+$(\delta\bx,\epsv)$ with estimation error
+$\epsv=\hat\bz-\boldsymbol{\Pi}\delta\bx$. Using
+$\bA_a\boldsymbol{\Pi}=\boldsymbol{\Pi}\bA$,
+$\bB_a=\boldsymbol{\Pi}\bB$, $\bC_a\boldsymbol{\Pi}=\bC$ and
+$\bK_a\boldsymbol{\Pi}=\bK$, the Jacobian becomes
+\begin{equation}
+\bA_{cl}=\begin{bmatrix}\bA+\bB\bK & \bB\bK_a\\ \bzero & \bA_a+\bL\bC_a\end{bmatrix}.
 \label{eq:Acl}
 \end{equation}
-The gravity-compensation term contributes $-\mathbf{G}_d$ to
-$\mathbf{F}$ and cancels the gravity stiffness
-$\mathbf{M}_d^{-1}\mathbf{G}_d$ of the open loop; what remains is set
-by $\mathbf{K}$ and $\mathbf{D}$. Locally, then, the impedance law is
-one particular state-feedback gain, of the kind whose existence
-controllability guaranteed in Sec.~\ref{sec:openloop}. We
-checked~\eqref{eq:F} and~\eqref{eq:Acl} against numerical Jacobians
-of the nonlinear law and closed loop at several targets.
+By the separation principle~\cite{ece717notes}, the ten eigenvalues of
+$\bA_{cl}$ are those of $\bA+\bB\bK$ together with those of
+$\bA_a+\bL\bC_a$, all with negative real part. So the linearization of
+the closed loop is exponentially stable, and by the linearization
+theorem of Sec.~\ref{sec:hanging} the equilibrium $(\bar\bx,\bzero)$
+of the nonlinear closed loop~\eqref{eq:cl} is locally exponentially
+stable, which is (O1). We
+confirmed numerically that the Jacobian of~\eqref{eq:cl} has these ten
+eigenvalues (to $10^{-7}$). The theorem is local: it gives no bound on
+how far from $\thv_d$ the arm may start. Sec.~\ref{sec:results}
+examines this.
 
-\textbf{The linearized model.} Here
-$\delta\mathbf{x}=[\mathbf{e}^{T}\ \dot{\mathbf{e}}^{T}]^{T}=:\mathbf{z}$.
-Adding the external torque, which enters the dynamics the same way
-as $\mathbf{u}$, gives
-\begin{equation}
-\dot{\mathbf{z}}=\mathbf{A}_{cl}\mathbf{z}+
-\begin{bmatrix}\mathbf{0}\\ \mathbf{M}_d^{-1}\end{bmatrix}
-\boldsymbol{\tau}_{\mathrm{ext}},
-\label{eq:closed_loop}
-\end{equation}
-that is,
-$\mathbf{M}_d\ddot{\mathbf{e}}+\mathbf{D}\dot{\mathbf{e}}+\mathbf{K}\mathbf{e}=\boldsymbol{\tau}_{\mathrm{ext}}$:
-a mass-spring-damper with the arm's inertia at the target and the
-stiffness and damping we choose. Linearizing~\eqref{eq:cl_nl}
-directly gives the same model; the Coriolis term drops out because
-it is quadratic in the velocities. Applying the
-argument of Proposition~\ref{prop:gas} to this linear system
-with $V=\tfrac12\dot{\mathbf{e}}^{T}\mathbf{M}_d\dot{\mathbf{e}}
-+\tfrac12\mathbf{e}^{T}\mathbf{K}\mathbf{e}$ shows that
-$\mathbf{A}_{cl}$ is Hurwitz whenever $\mathbf{M}_d$, $\mathbf{K}$
-and $\mathbf{D}$ are positive definite. For the example arm with
-$\boldsymbol{\theta}_d=\mathbf{0}$, $\mathbf{K}=20\,\mathbf{I}$ and
-$\mathbf{D}=5\,\mathbf{I}$, the gains of our proposal, the
-eigenvalues of $\mathbf{A}_{cl}$ are $-24.4$, $-4.79$ and
-$-0.43\pm j1.80$. The pair $-0.43\pm j1.80$ is lightly damped and
-dominates the response.
-
-\textbf{How we use it.} Model~\eqref{eq:closed_loop} is our design
-model. It gives the closed-loop eigenvalues for any choice of gains,
-as above. In Sec.~\ref{sec:damping} it explains why scalar gains
-cannot damp both modes and yields a damping matrix that fixes this.
-In Sec.~\ref{sec:results} its step and push responses are the
-``linearized'' predictions that we compare with the nonlinear
-simulation.
-
-\section{Damping Design}
-\label{sec:damping}
-
-\begin{figure*}[!t]
-\centering
-\includegraphics[width=0.75\textwidth]{figures/stage3_step.png}
-\caption{Does the linearized design model predict the real arm?
-The target $\boldsymbol{\theta}_d$ steps from the hanging position to
-$(0.10,-0.07)$~rad (left) or $(1.0,-0.7)$~rad (right), with
-$\mathbf{K}=20\mathbf{I}$, $\mathbf{D}=5\mathbf{I}$. Top: joint angles
-from the nonlinear simulation (thick, colored) and from the
-linearized model~\eqref{eq:closed_loop} (dashed); dotted lines are the
-targets. Bottom: nonlinear minus linearized, in mrad. The curves
-overlap even for the large step: the difference peaks at 0.04\% of
-the step size (left) and 3.4\% (right). The slow ringing at about
-1.8~rad/s is the whole-arm mode with damping ratio $\zeta=0.23$
-(Sec.~\ref{sec:damping}).}
-\label{fig:step}
-\end{figure*}
-
-\subsection{Why one damping gain cannot suit both modes}
-
-Let $\mathbf{K}=k\mathbf{I}$ and $\mathbf{D}=d\mathbf{I}$, and let
-$m_i$, $\mathbf{v}_i$ be the eigenvalues and eigenvectors of
-$\mathbf{M}_d$. Then $\mathbf{M}_d^{-1}\mathbf{K}$ and
-$\mathbf{M}_d^{-1}\mathbf{D}$ share the eigenvectors $\mathbf{v}_i$,
-and~\eqref{eq:closed_loop} splits into two scalar systems,
-\begin{equation}
-m_i s^2+d\,s+k=0,\qquad
-\omega_{n,i}=\sqrt{k/m_i},\qquad
-\zeta_i=\frac{d}{2\sqrt{k\,m_i}} .
-\label{eq:modal}
-\end{equation}
-The ratio of the two damping ratios is
-$\sqrt{m_{\max}/m_{\min}}$, whatever $k$ and $d$ are. For the
-example arm $\mathbf{M}$ depends only on $\theta_2$. With the arm
-straight ($\theta_2=0$) its eigenvalues are $0.17$ and
-$5.83$~kg$\cdot$m$^2$, with eigenvectors $(0.41,-1)$ and
-$(1,0.41)$. The heavy direction is the whole arm swinging with
-the elbow nearly straight. The light direction is the forearm
-moving against the upper arm. The ratio is 34, so the two
-damping ratios differ by a factor of $\sqrt{34}\approx5.8$. With
-$k=20$, $d=5$ the forearm mode is overdamped ($\zeta=1.35$) while
-the whole-arm mode rings ($\zeta=0.23$). Raising $d$ to fix the
-second overdamps the first further. With the elbow folded
-($\theta_2=\pi$) both eigenvalues equal 1 and the problem
-disappears, so the difficulty depends on the pose.
-
-\subsection{A uniform damping ratio}
-
-For any symmetric positive definite $\mathbf{K}$, choose
-\begin{equation}
-\mathbf{D}=2\zeta\,\mathbf{M}_d^{1/2}\,\boldsymbol{\Omega}\,
-\mathbf{M}_d^{1/2},
-\qquad
-\boldsymbol{\Omega}=\big(\mathbf{M}_d^{-1/2}\mathbf{K}
-\mathbf{M}_d^{-1/2}\big)^{1/2}.
-\label{eq:uniformD}
-\end{equation}
-Substituting $\mathbf{e}=\mathbf{M}_d^{-1/2}\mathbf{q}$ into the
-unforced linear closed loop
-$\mathbf{M}_d\ddot{\mathbf{e}}+\mathbf{D}\dot{\mathbf{e}}+\mathbf{K}\mathbf{e}=\mathbf{0}$
-and multiplying by $\mathbf{M}_d^{-1/2}$ gives
-$\ddot{\mathbf{q}}+2\zeta\boldsymbol{\Omega}\dot{\mathbf{q}}
-+\boldsymbol{\Omega}^2\mathbf{q}=\mathbf{0}$. Since
-$\boldsymbol{\Omega}$ is symmetric positive definite, it has an
-orthonormal eigenbasis, and each mode obeys
-$s^2+2\zeta\omega_i s+\omega_i^2=0$, where $\omega_i^2$ are the
-eigenvalues of $\mathbf{M}_d^{-1}\mathbf{K}$. Every mode therefore
-has damping ratio exactly $\zeta$. The matrix $\mathbf{D}$ is
-congruent to $2\zeta\boldsymbol{\Omega}$, hence symmetric positive
-definite, and Proposition~\ref{prop:gas} still applies. For
-$\mathbf{K}=k\mathbf{I}$ the formula reduces to
-\begin{equation}
-\mathbf{D}=2\zeta\sqrt{k}\,\mathbf{M}_d^{1/2}.
-\label{eq:uniformDk}
-\end{equation}
-This coincides with the double-diagonalization damping design
-used for Cartesian impedance control~\cite{albuschaeffer2003}
-when all modal damping ratios are equal. We checked numerically
-that~\eqref{eq:uniformD} gives $\zeta_i=0.7$ for all four
-eigenvalues with $\mathbf{K}\in\{20\mathbf{I},\,
-\mathrm{diag}(20,40),\,\begin{bsmallmatrix}30&5\\5&10\end{bsmallmatrix}\}$
-at three poses.
-
-For $k=20$, $\zeta=0.7$ and $\boldsymbol{\theta}_d=\mathbf{0}$,
-\[
-\mathbf{D}=\begin{bmatrix}13.28&4.43\\4.43&4.43\end{bmatrix}
-\ \mathrm{N\cdot m\cdot s/rad},
-\]
-and the eigenvalues of $\mathbf{A}_{cl}$ become
-$-7.56\pm j7.71$ and $-1.30\pm j1.32$. The slowest decay rate
-rises from $0.43$ to $1.30$~s$^{-1}$. Because
-$\mathbf{M}_d$ depends on $\boldsymbol{\theta}_d$, $\mathbf{D}$ must be
-recomputed for each target. An alternative evaluates
-$\mathbf{D}(\boldsymbol{\theta})=2\zeta\sqrt{k}\,\mathbf{M}(\boldsymbol{\theta})^{1/2}$
-online; its eigenvalues are bounded below because those of
-$\mathbf{M}$ are, so Proposition~\ref{prop:gas} covers it too.
+\textbf{Stiffness under output feedback.} Consider the linearized
+closed loop with a constant $\bw=\bar\bw$ and no noise. Then
+$\bz=(\delta\bx,\bar\bw)$ satisfies~\eqref{eq:aug} with
+$\mathbf{d}=\mathbf{n}=\bzero$, so the error
+$\tilde\bz=\hat\bz-\bz$ obeys $\dot{\tilde\bz}=(\bA_a+\bL\bC_a)\tilde\bz$
+and converges to $\bzero$: $\hat\bw\to\bar\bw$ and
+$\delta\hat\bx\to\delta\bx$. Since
+$\delta\dot\bx=(\bA+\bB\bK)\delta\bx+\bB\bK(\delta\hat\bx-\delta\bx)
++\bE\bar\bw$, the closed loop settles at the state-feedback
+equilibrium $\delta\thv=\bS^{-1}\bar\bw$ of~\eqref{eq:S}, so (O2) holds
+with output feedback too.
 
 \section{Simulation Results}
 \label{sec:results}
 
-All results below come from numerically integrating the full
-nonlinear model~\eqref{eq:f} in Python with SciPy's DOP853
-integrator (relative tolerance $10^{-9}$, maximum step 5~ms), with
-$m_i=l_i=1$ and exact gravity compensation unless stated. The
-model code is first checked against an independent derivation of
-$\mathbf{M}$ and $\boldsymbol{\tau}_g$ from kinetic and potential
-energy.
+Every scenario is simulated twice with the same filter~\eqref{eq:filter}
+and the same control law. In the \emph{nonlinear} simulation the
+plant is the full model~\eqref{eq:f}; in the \emph{linear prediction}
+it is replaced by the linearization~\eqref{eq:lin} at $\thv_d$. Both are
+integrated with the classical Runge--Kutta method and a fixed 1~ms
+step; the filter is integrated with the same step, with the
+measurement held constant over each step. Where stated, independent
+Gaussian noise of standard deviation $10^{-3}$~rad is added to each
+sample of the measured angles (consistent with $\bV$); the linear
+prediction is noise free. Fig.~\ref{fig:push} and Table~\ref{tab:filters}
+test (O2) and the filter; Fig.~\ref{fig:offsets} tests how far the
+local result (O1) extends.
 
-\textbf{Nonlinear versus linearized.} Where a figure or table
-compares a ``nonlinear'' and a ``linearized'' response, these are
-two separate simulations, run from the same initial state with the
-same target and the same external torque:
-\begin{itemize}
-\item \emph{nonlinear}: the full equations of motion~\eqref{eq:f},
-with the impedance law~\eqref{eq:impedance} evaluated from the
-simulated state at every step, i.e., the closed
-loop~\eqref{eq:cl_nl}. This stands in for the real arm.
-\item \emph{linearized}: the linear model~\eqref{eq:closed_loop},
-with $\mathbf{A}_{cl}$ evaluated at the target
-$\boldsymbol{\theta}_d$. This is the model the gains are designed
-with.
-\end{itemize}
-Their difference is the error of the linear design model.
-Settling time is the last time $\|\mathbf{e}\|$ exceeds 2\% of the
-step size, and overshoot is the largest motion past the target
-along the step direction.
-
-\begin{figure*}[!t]
+\begin{figure*}[t]
 \centering
-\includegraphics[width=0.75\textwidth]{figures/stage3_sweep.png}
-\caption{Why scalar gains force a trade-off. The target steps by
-$(0.3,-0.2)$~rad with $\mathbf{K}=k\mathbf{I}$, $\mathbf{D}=d\mathbf{I}$
-(nonlinear simulation). The vertical axis is the remaining distance
-to the target, $\|\mathbf{e}(t)\|/\|\mathbf{e}(0)\|$; a dip to zero
-followed by a rise means the arm passed through the target and
-overshot. Left: raising $k$ with $d=10$ speeds up the response but
-increases the overshoot. Right: raising $d$ with $k=20$ removes the
-overshoot but slows the final approach. No scalar pair is both fast
-and well damped (Table~\ref{tab:grid}); Sec.~\ref{sec:damping}
-explains why.}
-\label{fig:sweep}
+\includegraphics[width=\textwidth]{figures/push.pdf}
+\caption{Does the arm yield like the designed spring? The arm rests at
+$\thv_d$ and the external torque $\bar\bw=(5,-3)$~N$\cdot$m acts from
+1~s to 4~s; the angle measurements carry encoder noise. (a) Joint
+deflection: nonlinear simulation (colored), linear prediction
+(dashed), and the static value $\bS^{-1}\bar\bw$ from~\eqref{eq:S}
+(dotted). (b) The filter's estimate $\hat\bw$ of the external torque.
+(c) The elbow velocity, which is not measured, and its estimate.}
+\label{fig:push}
 \end{figure*}
 
-\subsection{Does the linearized model predict the arm?}
+\subsection{Response to a push}
 
-The gains in Secs.~\ref{sec:linear_cl} and~\ref{sec:damping} were
-chosen with the linearized model, so we first check that its
-predictions hold for the nonlinear arm. Table~\ref{tab:validity}
-summarizes the comparison. \emph{Eigenvalues:} we fit a
-discrete-time linear map by least squares to a small-amplitude
-nonlinear trajectory and convert its eigenvalues to continuous
-time; they match $\mathbf{A}_{cl}$ to $1.8\times10^{-3}$.
-\emph{Steps:} Fig.~\ref{fig:step} starts the arm at rest hanging
-down and steps $\boldsymbol{\theta}_d$ by 0.12 or 1.22~rad. The
-linearized model is built at the target, so for the large step the
-arm starts 1.22~rad from the linearization point. Even so, the two
-responses are indistinguishable at the scale of the plot. They
-differ by at most 0.04\% of the step size for the small step and
-3.4\% for the large one, and the settling times agree to 0.03~s.
-\emph{Push:} under a 0.3~s push (Fig.~\ref{fig:pulse}) the error
-peaks at 0.103~rad, and the linearized model matches to 0.1\% of
-the peak. \emph{Constant push:} the steady error equals
-$\mathbf{K}^{-1}\boldsymbol{\tau}_{\mathrm{ext}}$ to machine
-precision at two poses, confirming~\eqref{eq:static}.
+In Fig.~\ref{fig:push} the arm rests at $\thv_d$ and the external
+torque $\bar\bw=(5,-3)$~N$\cdot$m acts from 1~s to 4~s. Over the last
+0.5~s of the push the mean deflection is $(49.3,-31.3)$~mrad, against
+$\bS^{-1}\bar\bw=(49.0,-31.3)$~mrad from~\eqref{eq:S}: the arm behaves
+as the designed spring. The nonlinear simulation and the linear
+prediction differ by at most 0.57~mrad, 1.1\% of the peak deflection,
+because the deflection is small. The estimate $\hat\bw$ stays within
+10\% of $\bar\bw$ from 0.25~s after the push begins and averages
+$(5.03,-3.00)$~N$\cdot$m, so the filter measures the push. The
+velocity estimate lags the true velocity when the push starts or
+stops (by up to 0.34~rad/s), because the filter's model predicts
+$\dot\bw=\bzero$ and learns of the jump in $\bw$ only through the
+angles; the error then decays with the filter eigenvalues. After the
+release, the deflection stays below 2\% of $\|\bS^{-1}\bar\bw\|$
+from 1.03~s on. Encoder noise makes the torque fluctuate by 0.07 and
+0.09~N$\cdot$m RMS at the two joints.
 
-Why does the closed-loop linearization stay accurate over 1.22~rad
-when the open-loop linearization already failed for a 1~rad release
-(Fig.~\ref{fig:openloop})? In the open loop the dominant
-nonlinearity is gravity, through $\sin\theta_1$ and
-$\sin(\theta_1+\theta_2)$. The controller cancels it exactly, so
-the only nonlinear terms left in~\eqref{eq:cl_nl} are the pose
-dependence of $\mathbf{M}$ and the Coriolis term. The first enters
-only through $\cos\theta_2$ and matters little once the arm is near
-the target. The second is small at these speeds. Gravity
-compensation is thus what lets a single linear model describe the
-whole motion.
-
-\begin{table}[htbp]
+\begin{table}[t]
 \centering
-\caption{Nonlinear simulation versus linearized-model predictions
-($\mathbf{K}=20\mathbf{I}$, $\mathbf{D}=5\mathbf{I}$ unless noted).}
-\label{tab:validity}
-\adjustbox{max width=\columnwidth}{%
-\begin{tabular}{@{}lll@{}}
+\caption{Filter design and stiffness. Same LQR gain in every row.
+First row: Kalman filter on $(\bA,\bC)$ with $\bW=10^{-3}\bE\bE^{T}$;
+other rows: augmented filter~\eqref{eq:filter}. Static deflection under $\bar\bw=(5,-3)$~N$\cdot$m (nonlinear
+simulation, after 6~s; target $\bS^{-1}\bar\bw=(49.0,-31.3)$~mrad) and
+RMS torque fluctuation caused by encoder noise.}
+\label{tab:filters}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lcccc@{}}
 \toprule
-Test & Result & Agreement \\
+Filter model & $q_w$ & slowest filter & deflection & RMS torque \\
+ & (N$^2$m$^2$/s) & eigenvalue (s$^{-1}$) & (mrad) & (N$\cdot$m) \\
 \midrule
-Eigenvalues of $\mathbf{A}_{cl}$ & identified from simulation & $1.8\times10^{-3}$ \\
-Step, 0.12~rad & settling 7.39~s (linearized 7.39~s) & 0.04\% of step \\
-Step, 1.22~rad & settling 6.95~s (linearized 6.92~s) & 3.4\% of step \\
-Push $(4,-2)$~N$\cdot$m, 0.3~s & peak error 0.103~rad & 0.1\% of peak \\
-Constant push, $\mathbf{K}=\mathrm{diag}(20,40)$ & $\mathbf{e}_{ss}$ vs.\ $\mathbf{K}^{-1}\boldsymbol{\tau}_{\mathrm{ext}}$ & $2\times10^{-15}$ \\
-\bottomrule
-\end{tabular}}
-\end{table}
-
-\begin{figure}[!t]
-\centering
-\includegraphics[width=0.9\columnwidth]{figures/stage3_pulse.png}
-\caption{Push of $(4,-2)$~N$\cdot$m for 0.3~s at
-$\boldsymbol{\theta}_d=\mathbf{0}$, $\mathbf{K}=20\mathbf{I}$,
-$\mathbf{D}=5\mathbf{I}$. Top: the applied external torque. Bottom:
-the arm yields to the push and returns to $\boldsymbol{\theta}_d$. The
-linearized model (dashed) overlaps the nonlinear response.}
-\label{fig:pulse}
-\end{figure}
-
-\textbf{Global stability.} To test Proposition~\ref{prop:gas} away
-from the linear regime we started the arm from 20 random states
-with $|\theta_i|\le\pi$ and $|\dot\theta_i|\le3$~rad/s, with
-$\boldsymbol{\theta}_d=(0.5,0.5)$. For both $\mathbf{D}=5\mathbf{I}$ and
-the online $\mathbf{D}(\boldsymbol{\theta})$ of Sec.~\ref{sec:damping},
-$V$ never increased between samples, and after 40~s every
-trajectory was within $10^{-7}$ of the equilibrium.
-
-\subsection{Stiffness versus damping with scalar gains}
-
-Table~\ref{tab:grid} and Fig.~\ref{fig:sweep} show a step of
-$(0.3,-0.2)$~rad for $\mathbf{K}=k\mathbf{I}$, $\mathbf{D}=d\mathbf{I}$.
-Raising $k$ with $d$ fixed speeds up the response but lowers the
-smallest modal damping ratio, so overshoot grows (15\% at $k=80$,
-$d=10$). Raising $d$ with $k$ fixed removes the overshoot, but past
-a point it slows the response: both modes become overdamped, and
-the slow pole of each approaches $-k/d$ (for $k=5$, $d=40$ the arm
-has not settled after 20~s). The smallest modal $\zeta$ in the grid
-tracks the overshoot closely, as~\eqref{eq:modal} predicts. In
-every entry the two damping ratios differ by a factor of 5.7
-($\sqrt{m_{\max}/m_{\min}}$ at this target), so no scalar pair puts
-both modes near $\zeta=0.7$.
-
-\begin{table}[htbp]
-\centering
-\caption{Scalar gains, step of $(0.3,-0.2)$~rad: 2\% settling time
-(s) / overshoot (\%) / smallest modal $\zeta$.}
-\label{tab:grid}
-\adjustbox{max width=\columnwidth}{%
-\begin{tabular}{@{}lccccc@{}}
-\toprule
- & $d=2.5$ & $d=5$ & $d=10$ & $d=22$ & $d=40$ \\
-\midrule
-$k=5$  & 14.8/15/0.23 & 7.9/5/0.47  & 7.4/0/0.93  & 17.0/0/2.05 & $>$20/0/3.72 \\
-$k=20$ & 15.4/21/0.12 & 7.4/15/0.23 & 4.0/5/0.47  & 4.1/0/1.02  & 7.7/0/1.86 \\
-$k=80$ & 15.3/26/0.06 & 7.7/21/0.12 & 3.7/15/0.23 & 1.5/3/0.51  & 1.9/0/0.93 \\
-\bottomrule
-\end{tabular}}
-\end{table}
-
-\subsection{Uniform damping versus scalar damping}
-
-Table~\ref{tab:damping} and Fig.~\ref{fig:damping} compare, at
-$k=20$, the proposal's $\mathbf{D}=5\mathbf{I}$, the best scalar
-damping from Table~\ref{tab:grid} ($\mathbf{D}=10\mathbf{I}$), and the
-uniform design~\eqref{eq:uniformDk} with $\zeta=0.7$, both fixed at
-$\boldsymbol{\theta}_d$ and evaluated online.
-
-\begin{table*}[!t]
-\centering
-\caption{Scalar versus uniform damping ($\mathbf{K}=20\mathbf{I}$),
-nonlinear simulation. Steps start from rest at
-$\boldsymbol{\theta}=\mathbf{0}$; the push is applied at
-$\boldsymbol{\theta}_d=\mathbf{0}$.}
-\label{tab:damping}
-\begin{tabular}{@{}lccccc@{}}
-\toprule
- & \multicolumn{2}{c}{Step to $(1.0,-0.7)$~rad} & Step to $(0.3,-0.2)$~rad & \multicolumn{2}{c}{Push $(4,-2)$~N$\cdot$m, 0.3~s} \\
-\cmidrule(lr){2-3}\cmidrule(lr){4-4}\cmidrule(lr){5-6}
-Damping & settling (s) / overshoot & peak $|u_i|$ (N$\cdot$m) & settling (s) / overshoot & peak $|e_i|$ (rad) & settling (s) \\
-\midrule
-$\mathbf{D}=5\mathbf{I}$ (proposal) & 6.95 / 13.2\% & 21.7 & 7.38 / 14.6\% & 0.103 & 8.77 \\
-$\mathbf{D}=10\mathbf{I}$ & 2.81 / 3.9\% & 20.8 & 3.96 / 4.8\% & 0.063 & 5.54 \\
-Uniform, $\zeta=0.7$, fixed at $\boldsymbol{\theta}_d$ & 2.59 / 1.3\% & 20.0 & 2.79 / 1.4\% & 0.149 & 2.71 \\
-Uniform, $\zeta=0.7$, online $\mathbf{D}(\boldsymbol{\theta})$ & 2.62 / 1.3\% & 20.0 & 2.79 / 1.4\% & 0.149 & 2.71 \\
+$(\bA,\bC)$ only & -- & $-10.4\pm j10.4$ & $(91.7,-67.2)$ & $(0.05,0.10)$ \\
+augmented & 0.01 & $-4.41\pm j7.63$ & $(49.2,-31.3)$ & $(0.04,0.05)$ \\
+augmented & 0.1 & $-6.47\pm j11.2$ & $(49.2,-31.3)$ & $(0.07,0.09)$ \\
+augmented & 1 & $-9.49\pm j16.4$ & $(49.2,-31.3)$ & $(0.12,0.16)$ \\
 \bottomrule
 \end{tabular}
-\end{table*}
+\end{table}
 
-\begin{figure*}[!t]
+\subsection{Why augment the filter, and how to choose $q_w$}
+
+Table~\ref{tab:filters} compares filter designs. The first row uses a
+Kalman filter on $(\bA,\bC)$ with process weight $\bW=10^{-3}\bE\bE^{T}$.
+Although its slowest eigenvalue is faster than that of our design, the
+arm deflects 1.9 and 2.1 times as far as $\bS^{-1}\bar\bw$ at the two
+joints under the constant push: the stiffness the environment feels is
+about half the designed one. With the augmented filter the static
+deflection equals $\bS^{-1}\bar\bw$ for every $q_w$, as Sec.~\ref{sec:closedloop}
+predicts (the remaining 0.2~mrad comes from the nonlinearity). The
+weight $q_w$ trades speed against noise, as the Kalman-filter
+interpretation says: raising $q_w$ from 0.01 to 1 moves the slowest
+filter eigenvalue from $-4.41$ to $-9.49$~s$^{-1}$ but triples the
+torque noise. We chose $q_w=0.1$ so that the filter is about twice as
+fast as the controller.
+
+\begin{figure}[t]
 \centering
-\includegraphics[width=0.75\textwidth]{figures/damping_compare.png}
-\caption{Scalar versus uniform damping with $\mathbf{K}=20\mathbf{I}$.
-Left: step to $(1.0,-0.7)$~rad. Right: push of $(4,-2)$~N$\cdot$m
-for 0.3~s. The uniform design removes the slow ringing of the
-whole-arm mode but lets the arm deflect further under the push.}
-\label{fig:damping}
-\end{figure*}
+\includegraphics[width=\columnwidth]{figures/offsets.pdf}
+\caption{How far does the local stability result extend? The arm starts
+at rest at $\thv_d+a(-1,-1)/\sqrt2$ with the filter at $\hat\bz=\bzero$;
+no noise, no push. (a) Elbow deviation divided by $a$; the linear
+prediction is the same curve for every $a$. (b) Largest difference
+between the nonlinear simulation and the linear prediction over 4~s;
+the line has slope 2.}
+\label{fig:offsets}
+\end{figure}
 
-Three results stand out. First, the uniform design settles the
-large step in 2.6~s with 1.3\% overshoot, against 7.0~s and 13\%
-for the proposal's gains and 2.8~s and 3.9\% for the best scalar
-gain, without a larger peak torque (20.0 versus 20.8--21.7~N$\cdot$m).
-Second, the fixed and online versions are almost identical
-(2.59 versus 2.62~s), so designing $\mathbf{D}$ at the target is
-enough for these motions. Third, the uniform design deflects
-\emph{more} under the push: 0.149~rad, against 0.103 and
-0.063~rad. The push mostly excites the light forearm direction,
-where the scalar designs are heavily overdamped
-($\zeta=1.35$ and 2.7) and therefore resist fast motion
-strongly; the uniform design damps that direction only to
-$\zeta=0.7$. It still settles fastest after the push (2.7~s versus
-8.8 and 5.5~s). The damping matrix is part of the impedance the
-environment feels, so choosing it for a good step response also
-fixes how hard the arm resists a sudden push.
+\subsection{Larger deviations}
 
-\subsection{Error in the gravity model}
-
-The law~\eqref{eq:impedance} cancels gravity with a model. If the
-controller believes $m_2=0.9$~kg while the true value is
-1~kg, the arm settles at $\boldsymbol{\theta}_d=(1.0,-0.7)$ with error
-$(-0.051,-0.012)$~rad for $k=20$ and $(-0.014,-0.003)$~rad for
-$k=80$. The first-order estimate
-$\mathbf{K}^{-1}(\boldsymbol{\tau}_g-\hat{\boldsymbol{\tau}}_g)$,
-from~\eqref{eq:static} with the gravity error acting as an external
-torque, gives $(-0.056,-0.015)$ and $(-0.014,-0.004)$~rad. The
-error falls as $1/k$, so a soft arm needs an accurate gravity
-model.
+Fig.~\ref{fig:offsets} starts the arm at rest at distance $a$ from
+$\thv_d$, toward the hanging pose, with the filter initialized at
+$\hat\bz=\bzero$, i.e.\ believing the arm is at the target. The linear
+prediction scales with $a$, so it gives a single curve in
+Fig.~\ref{fig:offsets}(a). For $a=0.1$~rad the nonlinear response
+follows it closely; for $a=0.5$ and 1~rad it departs from it during
+the first 0.3~s, while the filter converges. In every case the arm
+reached $\thv_d$ (within $10^{-6}$~rad after 4~s), for $a$ up to
+1.5~rad. This is a simulation result for these initial states, not a
+guarantee: the stability proof is local. The largest difference
+between the two models grows as $a^2$ (fitted log-log slope 2.00,
+Fig.~\ref{fig:offsets}(b)), as expected for the error of a first-order
+Taylor approximation. The torques also grow: the peak of
+$|\bu-\bar\bu|$ is 29, 148 and 304~N$\cdot$m for $a=0.1$, 0.5 and
+1~rad, far beyond a typical motor for the larger offsets. The design
+is therefore suited to holding a pose and yielding to moderate
+pushes, not to moving the arm over large distances.
 
 \section{Discussion and Limitations}
+\label{sec:discussion}
 
-\textbf{Model knowledge.} The law cancels gravity exactly only
-if the model is exact. Sec.~\ref{sec:results} shows that a 10\%
-mass error leaves a steady error proportional to $1/k$. Integral
-action would remove it, but it would also change the impedance
-the environment feels, since a constant push would then be
-rejected instead of yielded to. The uniform damping design
-additionally needs $\mathbf{M}(\boldsymbol{\theta}_d)$.
+\textbf{Model error.} The equilibrium input $\bar\bu=-\tg(\thv_d)$
+uses the model. If the controller assumes $m_2=0.9$~kg while the true
+value is 1~kg, the gravity mismatch at $\thv_d$ acts like a constant
+external torque $(-1.70,-0.85)$~N$\cdot$m: in simulation the arm
+settles $(-17.1,-8.0)$~mrad from $\thv_d$, which is $\bS^{-1}$ times
+this torque, and the filter reports $\hat\bw=(-1.69,-0.85)$~N$\cdot$m.
+The error thus appears as a measured, explainable offset.
 
-\textbf{Measurement.} We assumed both angles and velocities are
-measured without noise. Sec.~\ref{sec:openloop} shows that the
-linearization is observable from the angles alone, so an observer
-could supply the velocities; we did not design one.
+\textbf{Physical effects left out.} The model has no friction, no
+actuator limits and no delays, and the noise is white. Large offsets
+need large torques (Sec.~\ref{sec:results}), so a real arm would need
+saturation-aware design or a planned trajectory.
 
-\textbf{Physical effects left out.} The model has no friction,
-no actuator limits and no delays. The peak motor torques in our
-tests are about 22~N$\cdot$m, and friction would add damping that
-the design would have to account for.
-
-\textbf{Joint space.} The environment pushes on the hand, but our
-stiffness is defined at the joints. For small motions about a
-nonsingular pose with Jacobian $\mathbf{J}$, a joint stiffness
-$\mathbf{K}$ appears at the hand as
-$\mathbf{J}^{-T}\mathbf{K}\mathbf{J}^{-1}$, which varies with the pose.
-A Cartesian impedance law would choose the hand stiffness directly.
-
-\textbf{Constant target.} We regulate to a constant
-$\boldsymbol{\theta}_d$. Following a moving target would need
-feedforward of $\mathbf{M}\ddot{\boldsymbol{\theta}}_d+
-\mathbf{C}\dot{\boldsymbol{\theta}}_d$.
+\textbf{Joint versus hand stiffness.} The stiffness $\bS$ is defined
+at the joints. For small motions a hand stiffness
+$\mathbf{J}^{-T}\bS\mathbf{J}^{-1}$ results, which depends on the pose;
+designing it directly would require a model in hand coordinates.
 
 \section{Conclusion}
 
-We modeled a two-link arm in state-space form and linearized it
-about the hanging position. The linearization is marginally
-stable, so without friction the arm swings forever, and it is
-controllable and observable, so feedback can add the missing
-damping. The impedance law turns the arm into a
-mass-spring-damper with a static stiffness we choose exactly. An
-energy argument on the nonlinear model proves global asymptotic
-stability and passivity for any positive definite gains, and it
-holds for our Coriolis matrix even though that matrix is not the
-skew-symmetric choice. To choose the gains we used the
-closed-loop linearization, which is the open-loop linearization
-under the state-feedback gain $\mathbf{F}$. It shows that because
-the arm's inertia is 34 times larger in one direction than the
-other, a scalar damping gain always leaves one mode poorly damped.
-A damping matrix built from $\mathbf{M}^{1/2}$ gives every mode
-the same damping ratio and cuts the settling time of a large step
-from 7.0~s to 2.6~s, at the price of less resistance to sudden
-pushes. Simulations of the full nonlinear model confirmed each
-linear prediction, even for large motions, because gravity
-compensation removes the main nonlinearity.
+We modeled a two-link arm in state-space form, showed that every pose
+is an equilibrium for a suitable constant torque, and linearized at an
+arbitrary one. At the hanging pose the linearization is Lyapunov
+stable but not asymptotically stable, and an energy Lyapunov function
+shows the same for the nonlinear arm; at the target pose the arm is
+unstable. Because the linearization is controllable and observable at
+every pose, an LQR gain and a Kalman filter exist. The LQR weights set
+the stiffness through $\Delta_u/\Delta_\theta$; augmenting the filter
+with the external torque keeps that stiffness under output feedback
+and yields an estimate of the contact torque. The separation principle
+and the linearization theorem give local exponential stability of
+the nonlinear closed loop, and nonlinear simulations with encoder noise
+confirm the predicted stiffness to within 1\% and show that the error
+of the linear model grows with the square of the distance from the
+target.
 
 \bibliographystyle{IEEEtran}
 \bibliography{mybibfile}

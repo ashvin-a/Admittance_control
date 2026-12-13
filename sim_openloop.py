@@ -1,95 +1,100 @@
-"""Open-loop scenario (main.tex Sec. III-C): release the arm with the motors off.
+"""Open-loop scenarios of main.tex Sec. IV (Fig. 2).
 
-Compares the full nonlinear model (Eq. 3, u = 0) with its linearization about the
-hanging equilibrium (Eq. 4) for a small and a large release.
-Run:  .venv/bin/python sim_openloop.py > results/openloop_results.txt
-Writes figures/openloop.png.
+(a) Hanging equilibrium, motors off (u = 0): release from rest at theta = (A, 0)
+    for A = 0.1 and 1.0 rad. Nonlinear model vs its linearization at x = 0.
+(b) Target equilibrium theta_d with the constant holding torque u = u_bar:
+    release from rest at theta_d + (0.01, 0). Nonlinear model vs linearization.
+
+Run:  python sim_openloop.py > results/openloop_results.txt
+Writes figures/openloop.pdf (and .png).
 """
 import os
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 from scipy.integrate import solve_ivp
 from scipy.linalg import expm
 
 import arm
+import lqg
+from plotstyle import plt, save, COL_W, BLUE, ORANGE, INK
 
 os.makedirs("figures", exist_ok=True)
 
-BLUE, ORANGE = "#2a78d6", "#eb6834"
-BLUE_D, ORANGE_D = "#123f75", "#8a3210"   # darker shades for the linearized curves
-INK, INK2, GRID, SURFACE = "#0b0b0b", "#52514e", "#e4e3df", "#ffffff"
-plt.rcParams.update({
-    "figure.facecolor": SURFACE, "axes.facecolor": SURFACE, "savefig.facecolor": SURFACE,
-    "text.color": INK, "axes.labelcolor": INK2, "xtick.color": INK2, "ytick.color": INK2,
-    "axes.edgecolor": GRID, "axes.grid": True, "grid.color": GRID, "grid.linewidth": 0.8,
-    "axes.spines.top": False, "axes.spines.right": False, "lines.linewidth": 1.8,
-    "font.size": 9, "axes.titlesize": 10, "axes.titleweight": "regular", "axes.titlecolor": INK,
-    "legend.frameon": False, "legend.fontsize": 8, "figure.dpi": 150,
-})
 
-# linearization about the hanging equilibrium (x*, u*) = (0, 0), Eq. (5)
-M0 = arm.M(np.zeros(2))
-G = -arm.P.g * np.array([[(arm.P.m1 + arm.P.m2) * arm.P.l1 + arm.P.m2 * arm.P.l2, arm.P.m2 * arm.P.l2],
-                         [arm.P.m2 * arm.P.l2, arm.P.m2 * arm.P.l2]])
-A = np.block([[np.zeros((2, 2)), np.eye(2)], [np.linalg.solve(M0, G), np.zeros((2, 2))]])
+def nonlinear(x0, u, T, dt=0.002):
+    t = np.arange(0, T + dt / 2, dt)
+    sol = solve_ivp(lambda t, x: arm.f(x, u), [0, T], x0, method="DOP853",
+                    rtol=1e-11, atol=1e-12, t_eval=t)
+    return t, sol.y.T
 
 
-def energy(x):
-    p1, p2 = arm._positions(x[:2])
-    return 0.5 * x[2:] @ arm.M(x[:2]) @ x[2:] + arm.P.g * (arm.P.m1 * p1[1] + arm.P.m2 * p2[1])
+def linear(A, dx0, t):
+    return np.array([expm(A * tk) @ dx0 for tk in t])
 
 
-def release(th0, T, dt=0.005):
-    """Nonlinear and linearized response from rest at theta = th0, u = 0."""
-    x0 = np.array([*th0, 0.0, 0.0])
-    t = np.arange(0, T, dt)
-    sol = solve_ivp(lambda t, x: arm.f(x, np.zeros(2)), [0, T], x0, method="DOP853",
-                    rtol=1e-10, atol=1e-12, dense_output=True)
-    X = sol.sol(t)
-    Phi = expm(A * dt)                                   # exact discretization of the linear model
-    XL = np.empty_like(X)
-    XL[:, 0] = x0
-    for k in range(1, len(t)):
-        XL[:, k] = Phi @ XL[:, k - 1]
-    return t, X, XL
-
-
-def slow_mode_frequency(t, th1):
-    """Peak of the spectrum of theta_1 between 1 and 4 rad/s (the whole-arm swing)."""
-    F = np.abs(np.fft.rfft(th1 * np.hanning(len(t))))
-    w = 2 * np.pi * np.fft.rfftfreq(len(t), t[1] - t[0])
-    band = (w > 1) & (w < 4)
-    return w[band][np.argmax(F[band])]
-
-
-print("=== Open loop (u = 0): release from rest, nonlinear vs linearization at the hanging equilibrium ===")
-print(f"eig(A) = {np.sort_complex(np.linalg.eigvals(A))}")
-releases = [(0.1, 0.0), (1.0, 0.0)]
+# (a) hanging, u = 0 ----------------------------------------------------------
+A0, _, _ = arm.linearize(np.zeros(2))
 T = 10.0
-fig, axs = plt.subplots(2, 1, figsize=(5.4, 4.2), sharex=True)
-for ax, th0 in zip(axs, releases):
-    t, X, XL = release(th0, T)
-    err = np.abs(X[:2] - XL[:2]).max()
-    dE = np.ptp([energy(x) for x in X.T])
-    print(f"release theta(0) = {th0}: max |nonlinear - linearized| over {T:.0f} s = {err:.4f} rad "
-          f"({err / np.linalg.norm(th0):.1%} of release angle), energy drift {dE:.1e} J")
-    for j, (c, cd) in enumerate([(BLUE, BLUE_D), (ORANGE, ORANGE_D)]):
-        ax.plot(t, X[j], color=c, lw=2.4, label=rf"$\theta_{j+1}$ nonlinear")
-        ax.plot(t, XL[j], color=cd, ls="--", lw=1.1, label=rf"$\theta_{j+1}$ linearized")
-    ax.set_title(rf"released from $\theta_1 = {th0[0]:.1f}$ rad, $\theta_2 = 0$, motors off")
-    ax.set_ylabel("joint angle (rad)")
-axs[-1].set_xlabel("time (s)")
-axs[-1].set_xlim(0, T)
-fig.tight_layout(rect=(0, 0, 1, 0.93))
-fig.legend(*axs[0].get_legend_handles_labels(), loc="upper center", ncol=4, bbox_to_anchor=(0.5, 1.0))
-fig.savefig("figures/openloop.png", bbox_inches="tight")
-plt.close(fig)
+res = {}
+for amp in (0.1, 1.0):
+    x0 = np.array([amp, 0.0, 0.0, 0.0])
+    t, Xn = nonlinear(x0, np.zeros(2), T)
+    Xl = linear(A0, x0, t)
+    res[amp] = (t, Xn, Xl)
+    diff = np.abs(Xn[:, :2] - Xl[:, :2]).max()
+    E = np.array([arm.energy(x) for x in Xn])
+    print(f"(a) release {amp} rad: max|theta_NL - theta_lin| over {T:.0f} s = {diff:.4f} rad "
+          f"({100 * diff / amp:.1f}% of release); energy drift {np.ptp(E):.1e} J")
+    # dominant frequency of theta1 (zero-padded FFT)
+    for name, X in (("NL", Xn), ("lin", Xl)):
+        sig = X[:, 0] - X[:, 0].mean()
+        nfft = 1 << 18
+        F = np.abs(np.fft.rfft(sig, nfft)); fr = np.fft.rfftfreq(nfft, t[1] - t[0]) * 2 * np.pi
+        print(f"    {name}: dominant frequency of theta1 = {fr[np.argmax(F)]:.2f} rad/s")
 
-print("\n=== Swing frequency of the whole-arm mode (spectral peak of theta_1 over 120 s) ===")
-for th0 in releases:
-    t, X, XL = release(th0, 120.0)
-    print(f"release {th0}: nonlinear {slow_mode_frequency(t, X[0]):.2f} rad/s, "
-          f"linearized {slow_mode_frequency(t, XL[0]):.2f} rad/s")
+# (b) target, u = u_bar ------------------------------------------------------
+th_d = lqg.TH_D
+Ad, _, _ = arm.linearize(th_d)
+ub = arm.equilibrium_input(th_d)
+xb = np.r_[th_d, 0.0, 0.0]
+dx0 = np.array([0.01, 0.0, 0.0, 0.0])
+Tb = 3.0
+tb, Xbn = nonlinear(xb + dx0, ub, Tb)
+Xbl = linear(Ad, dx0, tb)
+nn = np.linalg.norm(Xbn[:, :2] - th_d, axis=1)
+nl = np.linalg.norm(Xbl[:, :2], axis=1)
+nd = np.linalg.norm(Xbn[:, :2] - th_d - Xbl[:, :2], axis=1)
+rel = nd / nl
+i10 = np.argmax(rel > 0.1)
+print(f"(b) target theta_d={np.round(th_d, 4)}, u_bar={np.round(ub, 3)}: release from +0.01 rad")
+print(f"    linear growth rate (largest eigenvalue) = {np.linalg.eigvals(Ad).real.max():.3f} 1/s")
+print(f"    |dtheta| at t=1 s: NL {nn[np.searchsorted(tb, 1.0)]:.4f}, lin {nl[np.searchsorted(tb, 1.0)]:.4f}")
+print(f"    |dtheta_NL - dtheta_lin| exceeds 10% of |dtheta_lin| from t = {tb[i10]:.2f} s "
+      f"(|dtheta_lin| = {nl[i10]:.3f} rad)")
+for tk in (0.5, 1.0, 1.5):
+    i = np.searchsorted(tb, tk)
+    print(f"    t={tk}: |diff|/|dtheta_lin| = {rel[i]:.4f}, dtheta_lin = {np.round(Xbl[i, :2], 4)}")
+print(f"    NL max |dtheta| over {Tb:.0f} s = {nn.max():.2f} rad")
+
+# figure --------------------------------------------------------------------
+fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(COL_W, 3.5), constrained_layout=True)
+t, Xn, Xl = res[0.1]
+ax1.plot(t, Xn[:, 0] / 0.1, color=BLUE, label=r"nonlinear, $A=0.1$ rad")
+t, Xn1, _ = res[1.0]
+ax1.plot(t, Xn1[:, 0] / 1.0, color=ORANGE, label=r"nonlinear, $A=1.0$ rad")
+ax1.plot(t, Xl[:, 0] / 0.1, color=INK, ls=(0, (3, 2)), lw=1.0, label="linearization (any $A$)")
+ax1.set_xlim(0, T); ax1.set_ylim(-1.15, 1.6)
+ax1.set_xlabel("time (s)"); ax1.set_ylabel(r"$\theta_1(t)/A$")
+ax1.set_title(r"(a) hanging equilibrium, $\mathbf{u}=\mathbf{0}$, released at $\boldsymbol{\theta}=(A,0)$")
+ax1.legend(loc="upper center", ncol=2, borderaxespad=0.1, columnspacing=1.0)
+
+ax2.semilogy(tb, nn, color=BLUE, label=r"$\|\delta\boldsymbol{\theta}\|$, nonlinear")
+ax2.semilogy(tb, nl, color=INK, ls=(0, (3, 2)), lw=1.0, label=r"$\|\delta\boldsymbol{\theta}\|$, linearization ($\propto e^{2.29t}$)")
+ax2.semilogy(tb[1:], nd[1:], color=ORANGE, lw=1.0, label="norm of the difference")
+ax2.set_xlim(0, Tb); ax2.set_xlabel("time (s)")
+ax2.set_ylabel("norm (rad)")
+ax2.set_title(r"(b) target equilibrium, $\mathbf{u}=\bar{\mathbf{u}}$, released at $\boldsymbol{\theta}_d+(0.01,0)$")
+ax2.set_ylim(1e-6, 20)
+ax2.legend(loc="lower right")
+save(fig, "openloop")
+print("wrote figures/openloop.pdf")

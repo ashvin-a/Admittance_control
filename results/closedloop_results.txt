@@ -1,0 +1,47 @@
+theta_d = [1.0472 1.0472], u_bar = [25.4871  8.4957], encoder noise std per sample = 1.0e-03 rad
+eig(A+BK) = [-24.0104+0.j     -10.9937+0.j      -3.4708-3.1154j  -3.4708+3.1154j]
+eig(Aa+LCa) = [-29.7793 +0.j     -14.8891-25.7893j -14.8891+25.7893j -12.934  +0.j
+  -6.4676-11.2015j  -6.4676+11.2015j]
+
+[push] w_bar = [ 5. -3.] N m on [1.0, 4.0) s
+  predicted static deflection S^-1 w_bar = [ 0.049  -0.0313]
+  nonlinear mean deflection on [3.5, 4) s = [ 0.0493 -0.0313]
+  linear deflection at t = 4 s          = [ 0.049  -0.0313]
+  w_hat mean on [3.5, 4) s (nonlinear)  = [ 5.0287 -2.999 ]
+  peak |dtheta| nonlinear = [0.0512 0.0477]  linear = [0.0509 0.0477]
+  max |dtheta_NL - dtheta_lin| = 5.73e-04 rad (1.1% of the peak deflection)
+  max |thetadot_hat - thetadot| (nonlinear, t > 0.2 s) = 0.337 rad/s
+  linear: w_hat stays within 10% of w_bar from [0.238 0.229] s after the push starts
+  nonlinear: w_hat stays within 10% of w_bar from [0.244 0.225] s after the push starts
+  linear: |dtheta| stays below 2% of |S^-1 w_bar| from 1.05 s after release
+  nonlinear: |dtheta| stays below 2% of |S^-1 w_bar| from 1.03 s after release
+  peak |u - u_bar| nonlinear = [6.132  6.5573]
+
+[offsets] start at rest at theta_d + a*(-1,-1)/sqrt2, filter state zhat(0) = 0, no noise
+  a = 0.0100 rad: max|theta_NL - theta_lin| = 0.0000 rad (0.4% of a), final |dtheta| = 1.4e-09, peak |u - u_bar| = 3 N m
+  a = 0.0158 rad: max|theta_NL - theta_lin| = 0.0001 rad (0.7% of a), final |dtheta| = 2.3e-09, peak |u - u_bar| = 5 N m
+  a = 0.0249 rad: max|theta_NL - theta_lin| = 0.0003 rad (1.1% of a), final |dtheta| = 3.6e-09, peak |u - u_bar| = 7 N m
+  a = 0.0392 rad: max|theta_NL - theta_lin| = 0.0007 rad (1.7% of a), final |dtheta| = 5.6e-09, peak |u - u_bar| = 11 N m
+  a = 0.0618 rad: max|theta_NL - theta_lin| = 0.0017 rad (2.7% of a), final |dtheta| = 8.9e-09, peak |u - u_bar| = 18 N m
+  a = 0.0975 rad: max|theta_NL - theta_lin| = 0.0041 rad (4.3% of a), final |dtheta| = 1.4e-08, peak |u - u_bar| = 28 N m
+  a = 0.1000 rad: max|theta_NL - theta_lin| = 0.0044 rad (4.4% of a), final |dtheta| = 1.5e-08, peak |u - u_bar| = 29 N m
+  a = 0.1538 rad: max|theta_NL - theta_lin| = 0.0104 rad (6.7% of a), final |dtheta| = 2.3e-08, peak |u - u_bar| = 45 N m
+  a = 0.2425 rad: max|theta_NL - theta_lin| = 0.0258 rad (10.6% of a), final |dtheta| = 3.8e-08, peak |u - u_bar| = 71 N m
+  a = 0.3825 rad: max|theta_NL - theta_lin| = 0.0638 rad (16.7% of a), final |dtheta| = 6.7e-08, peak |u - u_bar| = 113 N m
+  a = 0.5000 rad: max|theta_NL - theta_lin| = 0.1076 rad (21.5% of a), final |dtheta| = 9.8e-08, peak |u - u_bar| = 148 N m
+  a = 0.6032 rad: max|theta_NL - theta_lin| = 0.1540 rad (25.5% of a), final |dtheta| = 1.3e-07, peak |u - u_bar| = 180 N m
+  a = 0.9512 rad: max|theta_NL - theta_lin| = 0.3524 rad (37.1% of a), final |dtheta| = 2.8e-07, peak |u - u_bar| = 289 N m
+  a = 1.0000 rad: max|theta_NL - theta_lin| = 0.3841 rad (38.4% of a), final |dtheta| = 3.1e-07, peak |u - u_bar| = 304 N m
+  a = 1.5000 rad: max|theta_NL - theta_lin| = 0.7357 rad (49.0% of a), final |dtheta| = 6.1e-07, peak |u - u_bar| = 464 N m
+  log-log slope of max difference vs a (a <= 0.38): 2.00
+
+[table] filter variants (same LQR gain); push w_bar for 6 s; noise-only run for RMS torque
+  plain     q_w=0.001: slowest observer eig Re = -10.40; static deflection (NL sim) = [ 91.7057 -67.1785] mrad (linear DC gain [ 90.3665 -67.14  ]); RMS torque noise = [0.0544 0.1   ] N m
+  augmented q_w=0.01: slowest observer eig Re = -4.41; static deflection (NL sim) = [ 49.2219 -31.3399] mrad (linear DC gain [ 49.0008 -31.347 ]); RMS torque noise = [0.0411 0.0503] N m
+  augmented q_w=0.1: slowest observer eig Re = -6.47; static deflection (NL sim) = [ 49.2219 -31.3399] mrad (linear DC gain [ 49.0008 -31.347 ]); RMS torque noise = [0.0706 0.0889] N m
+  augmented q_w=1: slowest observer eig Re = -9.49; static deflection (NL sim) = [ 49.2219 -31.3399] mrad (linear DC gain [ 49.0008 -31.347 ]); RMS torque noise = [0.1176 0.1583] N m
+
+[gravity model] controller uses m2 = 0.9 kg (true 1 kg)
+  tau_g - tau_g_hat at theta_d = [-1.6991 -0.8496]  S^-1 (tau_g - tau_g_hat) = [-0.0172 -0.008 ]
+  nonlinear steady deflection = [-0.0171 -0.008 ]  w_hat = [-1.694  -0.8469]
+wrote figures/push.pdf, figures/offsets.pdf

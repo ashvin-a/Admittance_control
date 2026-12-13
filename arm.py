@@ -1,7 +1,8 @@
 """2-DOF arm model, exactly as written in main.tex (Sec. III).
 
 Joint angles are zero when the arm hangs straight down; theta2 is relative to
-link 1. State x = [theta1, theta2, dtheta1, dtheta2]; input u = [tau1, tau2].
+link 1. State x = [theta1, theta2, dtheta1, dtheta2]; control input u = [tau1, tau2]
+(motor torques); disturbance input w = tau_ext (external torque); output y = [theta1, theta2].
 """
 from dataclasses import dataclass
 
@@ -16,52 +17,87 @@ class Params:
     l2: float = 1.0
     g: float = 9.81
 
+    # shorthand constants used in the paper
+    @property
+    def a1(self):
+        return (self.m1 + self.m2) * self.l1**2 + self.m2 * self.l2**2
+
+    @property
+    def a2(self):
+        return self.m2 * self.l2**2
+
+    @property
+    def a3(self):
+        return self.m2 * self.l1 * self.l2
+
+    @property
+    def b1(self):
+        return (self.m1 + self.m2) * self.l1
+
+    @property
+    def b2(self):
+        return self.m2 * self.l2
+
 
 P = Params()
-B = np.eye(2)  # u -> joint torques (both joints directly actuated)
-Cy = np.hstack([np.eye(2), np.zeros((2, 2))])  # y = [theta1, theta2]
+C = np.hstack([np.eye(2), np.zeros((2, 2))])  # y = C x = [theta1, theta2]
 
 
 def M(th, p=P):
     c2 = np.cos(th[1])
-    a = p.m2 * p.l1 * p.l2 * c2
-    return np.array([
-        [(p.m1 + p.m2) * p.l1**2 + p.m2 * p.l2**2 + 2 * a, p.m2 * p.l2**2 + a],
-        [p.m2 * p.l2**2 + a, p.m2 * p.l2**2],
-    ])
+    return np.array([[p.a1 + 2 * p.a3 * c2, p.a2 + p.a3 * c2],
+                     [p.a2 + p.a3 * c2, p.a2]])
 
 
-def C(th, thd, p=P):
+def coriolis(th, thd, p=P):
+    """Coriolis/centrifugal vector c(theta, thetadot) of the paper."""
     s2 = np.sin(th[1])
-    k = p.m2 * p.l1 * p.l2 * s2
-    w = 2 * thd[0] + thd[1]
-    return np.array([
-        [0.0, -k * w],
-        [0.5 * k * w, -0.5 * k * thd[0]],
-    ])
+    return p.a3 * s2 * np.array([-(2 * thd[0] * thd[1] + thd[1]**2), thd[0]**2])
 
 
 def tau_g(th, p=P):
     s1, s12 = np.sin(th[0]), np.sin(th[0] + th[1])
-    return -p.g * np.array([(p.m1 + p.m2) * p.l1 * s1 + p.m2 * p.l2 * s12,
-                            p.m2 * p.l2 * s12])
+    return -p.g * np.array([p.b1 * s1 + p.b2 * s12, p.b2 * s12])
 
 
-def theta_ddot(th, thd, u, tau_ext=(0.0, 0.0), p=P):
-    """Eq. (2): solve the EOM for the joint accelerations."""
-    rhs = -C(th, thd, p) @ thd + tau_g(th, p) + B @ u + np.asarray(tau_ext)
-    return np.linalg.solve(M(th, p), rhs)
+def G(th, p=P):
+    """Jacobian of tau_g with respect to theta (analytic)."""
+    c1, c12 = np.cos(th[0]), np.cos(th[0] + th[1])
+    return -p.g * np.array([[p.b1 * c1 + p.b2 * c12, p.b2 * c12],
+                            [p.b2 * c12, p.b2 * c12]])
 
 
-def f(x, u, tau_ext=(0.0, 0.0), p=P):
-    """Eq. (3): xdot = f(x, u) (tau_ext = 0 by default)."""
+def f(x, u, w=(0.0, 0.0), p=P):
+    """xdot = f(x, u, w)."""
     x = np.asarray(x, float)
-    return np.concatenate([x[2:], theta_ddot(x[:2], x[2:], np.asarray(u, float), tau_ext, p)])
+    th, thd = x[:2], x[2:]
+    rhs = -coriolis(th, thd, p) + tau_g(th, p) + np.asarray(u, float) + np.asarray(w, float)
+    return np.concatenate([thd, np.linalg.solve(M(th, p), rhs)])
 
 
-def h(x, u=None):
-    """Output y = C_y x."""
-    return Cy @ np.asarray(x, float)
+def equilibrium_input(th, p=P):
+    """u_bar such that (x_bar, u_bar) = ([th; 0], -tau_g(th)) is an equilibrium (w = 0)."""
+    return -tau_g(np.asarray(th, float), p)
+
+
+def linearize(th, p=P):
+    """A, B, E of the linearization at x_bar = [th; 0], u_bar = -tau_g(th), w = 0."""
+    th = np.asarray(th, float)
+    Mi = np.linalg.inv(M(th, p))
+    A = np.block([[np.zeros((2, 2)), np.eye(2)], [Mi @ G(th, p), np.zeros((2, 2))]])
+    B = np.vstack([np.zeros((2, 2)), Mi])
+    return A, B, B.copy()
+
+
+def potential(th, p=P):
+    """P(theta) - P(0); P is the potential energy, tau_g = -dP/dtheta."""
+    return p.g * (p.b1 * (1 - np.cos(th[0])) + p.b2 * (1 - np.cos(th[0] + th[1])))
+
+
+def energy(x, p=P):
+    """Lyapunov function of Sec. IV-A: kinetic plus potential energy, zero at x = 0."""
+    x = np.asarray(x, float)
+    return 0.5 * x[2:] @ M(x[:2], p) @ x[2:] + potential(x[:2], p)
 
 
 # ---- first-principles reference (independent of the formulas above) --------

@@ -1,0 +1,110 @@
+=== Model (Sec. III-A) ===
+[PASS] M(theta) = sum m_i J_i^T J_i (kinetic energy) (max err 1.8e-09)
+[PASS] tau_g(theta) = -dP/dtheta (potential energy) (max err 4.4e-09)
+[PASS] G(theta) = d tau_g / d theta (max err 4.9e-09)
+[PASS] c(theta, thetadot) = Christoffel Coriolis/centrifugal force (max err 3.1e-09)
+example constants: a1=3.0, a2=1.0, a3=1.0, b1=2.0, b2=1.0
+
+=== Equilibria and linearization (Sec. III-C, III-D) ===
+[PASS] f([theta;0], -tau_g(theta), 0) = 0 for random theta (max 0.0e+00)
+[PASS] A, B, E match numerical Jacobians at random equilibria (max err 6.5e-09)
+
+=== Hanging equilibrium, u_bar = 0 (Sec. IV-A) ===
+M(0) =
+ [[5. 2.]
+ [2. 1.]] 
+G(0) =
+ [[-29.43  -9.81]
+ [ -9.81  -9.81]]
+A0 =
+ [[  0.     0.     1.     0.  ]
+ [  0.     0.     0.     1.  ]
+ [ -9.81   9.81   0.     0.  ]
+ [  9.81 -29.43   0.     0.  ]] 
+B0 =
+ [[ 0.  0.]
+ [ 0.  0.]
+ [ 1. -2.]
+ [-2.  5.]]
+eig(A0) = [-0.-2.3972j -0.+2.3972j -0.-5.7874j -0.+5.7874j]
+char poly coeffs of A0: [  1.       0.      39.24     0.     192.4722]  4g = 39.24  2g^2 = 192.47220000000002
+[PASS] eigenvalues of A0 are distinct (so every Jordan block is 1x1) (min gap 3.39)
+[PASS] eigenvalues of A0 are on the imaginary axis 
+[PASS] Vdot = grad V . f(x, 0, 0) = 0 at random states (max |Vdot| 7.3e-07)
+[PASS] thd^T c = 1/2 thd^T Mdot thd (max err 5.7e-09)
+[PASS] V > 0 on samples of S = {|th1|<pi, |th1+th2|<pi} (min 7.93e-01)
+[PASS] energy constant along a 10 s trajectory with u = 0 (drift 1.4e-10 J)
+
+=== Target equilibrium theta_d = (pi/3, pi/3) (Sec. IV-B) ===
+theta_d = [1.0472 1.0472]  u_bar = [25.4871  8.4957]
+M(theta_d) =
+ [[4.  1.5]
+ [1.5 1. ]] 
+G(theta_d) =
+ [[-4.905  4.905]
+ [ 4.905  4.905]]
+M^-1 G =
+ [[-7.0071 -1.4014]
+ [15.4157  7.0071]]
+A(theta_d) =
+ [[ 0.      0.      1.      0.    ]
+ [ 0.      0.      0.      1.    ]
+ [-7.0071 -1.4014  0.      0.    ]
+ [15.4157  7.0071  0.      0.    ]] 
+B(theta_d) =
+ [[ 0.      0.    ]
+ [ 0.      0.    ]
+ [ 0.5714 -0.8571]
+ [-0.8571  2.2857]]
+eig(A(theta_d)) = [-2.2899+0.j      0.    -2.2899j  0.    +2.2899j  2.2899+0.j    ]  (2g^2/7)^(1/4) = 2.289905143520527
+char poly coeffs: [  1.     -0.      0.      0.    -27.496]  2g^2/7 = 27.496028571428575
+[PASS] A(theta_d) has an eigenvalue with positive real part 
+
+=== Controllability / observability (Sec. IV-C) ===
+[PASS] rank [B AB] = 4 at 200 random poses 
+[PASS] rank [C; CA] = 4 at 200 random poses 
+[B AB] at theta_d =
+ [[ 0.      0.      0.5714 -0.8571]
+ [ 0.      0.     -0.8571  2.2857]
+ [ 0.5714 -0.8571  0.      0.    ]
+ [-0.8571  2.2857  0.      0.    ]]
+[PASS] augmented (Aa, Ca) observable: rank O = 6 
+[PASS] PBH: rank [Aa - lam I; Ca] = 6 at every eigenvalue of Aa 
+[PASS] (Aa, W^1/2) controllable (hence stabilizable) 
+
+=== LQR (Sec. V-B) ===
+Q = diag [100. 100.   1.   1.]  R = diag [0.01 0.01]
+K =
+ [[ -95.294    -2.0287  -28.7158   -6.5173]
+ [  -7.7813 -105.104    -7.8166  -16.5475]]
+[PASS] LQR: P > 0 
+eig(A + BK) = [-24.0104+0.j     -10.9937+0.j      -3.4708-3.1154j  -3.4708+3.1154j]  zeta = [1.    1.    0.744 0.744]
+[PASS] A + BK Hurwitz 
+S = -(G(theta_d) + K1) =
+ [[100.199   -2.8763]
+ [  2.8763 100.199 ]]  symmetric part:
+ [[100.199   0.   ]
+ [  0.    100.199]]
+sqrt(q_th / r) = D_U / D_TH = 100.0
+
+=== Kalman filter (Sec. V-C) ===
+V =  1e-09 I,  W = diag(0_4, q_w I) with q_w = 0.1  ratio 100000000.0
+L =
+ [[  -30.7008    11.8102]
+ [   11.8102   -54.7258]
+ [ -541.0113   506.8627]
+ [  502.0452 -1567.1956]
+ [-9999.8044   -62.5391]
+ [   62.5391 -9999.8044]]
+eig(Aa + L Ca) = [-29.7793 +0.j     -14.8891-25.7893j -14.8891+25.7893j -12.934  +0.j      -6.4676-11.2015j  -6.4676+11.2015j]
+[PASS] Aa + L Ca Hurwitz 
+
+=== Closed loop (Sec. V-D) ===
+[PASS] eig of the Jacobian of the nonlinear closed loop = eig(A+BK) U eig(Aa+LCa) (max diff 7.1e-08)
+w_bar = [ 5. -3.]  S^-1 w_bar = [ 0.049  -0.0313]  closed-loop static deflection = [ 0.049  -0.0313]
+plain filter q_w=0.001: slowest observer Re = -10.40, static deflection = [ 0.0904 -0.0671]
+plain filter q_w=0.01: slowest observer Re = -18.50, static deflection = [ 0.0712 -0.0508]
+plain filter q_w=0.1: slowest observer Re = -32.89, static deflection = [ 0.0611 -0.0421]
+plain filter q_w=1: slowest observer Re = -58.49, static deflection = [ 0.0557 -0.0373]
+
+ALL PASS
