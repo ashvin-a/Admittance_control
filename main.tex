@@ -54,9 +54,7 @@
 \newcommand{\xt}{\bx_{\theta}}
 \newcommand{\xv}{\bx_{v}}
 
-\title{\LARGE \bf
-Output-Feedback Impedance Control of a 2-DOF Robot Arm
-}
+\title{\LARGE\bfseries Output-Feedback Impedance Control of a 2-DOF Robot Arm}
 
 \author{Ashvin Anilkumar}
 
@@ -65,55 +63,42 @@ Output-Feedback Impedance Control of a 2-DOF Robot Arm
 \maketitle
 \thispagestyle{plain}
 \pagestyle{plain}
+\raggedbottom
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 \begin{abstract}
-We design a controller that holds a two-link arm at a chosen pose
-and lets it yield to external pushes like a spring of prescribed
-stiffness, using only the measured joint angles. We derive the
-nonlinear state-space model, find all its equilibria, and linearize
-it at an arbitrary one. At the hanging pose with the motors off,
-the linearization has four distinct eigenvalues on the imaginary
-axis, so it is Lyapunov stable but not asymptotically stable; the
-total energy is a Lyapunov function that shows the same for the
-nonlinear arm. At the target pose, a constant torque that balances
-gravity leaves an eigenvalue at $+2.29$~s$^{-1}$, so the arm falls.
-The linearization is controllable and observable at every pose. We
-compute the state-feedback gain by the linear quadratic regulator
-(LQR) and estimate the joint velocities and the external torque with
-a Kalman filter. By the separation principle the Jacobian of the
-closed loop at the target is Hurwitz, so the target is a locally
-exponentially stable equilibrium of the nonlinear closed loop. In
-nonlinear simulation
-with encoder noise, a push of $(5,-3)$~N$\cdot$m deflects the joints
-by $(49.3,-31.3)$~mrad, against $(49.0,-31.3)$~mrad predicted by the
-designed stiffness.
+This study designs an output-feedback controller that holds a two-link
+robot arm at a target pose and gives it a prescribed static joint
+stiffness. The controller uses joint-angle measurements, a linear
+quadratic regulator (LQR), and a Kalman filter that estimates joint
+velocities and external torques. Open-loop analysis shows that a
+constant gravity-balancing torque leaves the target pose unstable.
+The separation principle establishes local exponential stability of
+the nonlinear closed loop at the target. In a nonlinear simulation
+with encoder noise, a constant torque of $(5,-3)$~N$\cdot$m produces
+a mean joint deflection of $(49.3,-31.3)$~mrad, close to the
+$(49.0,-31.3)$~mrad predicted by the designed stiffness.
 \end{abstract}
 
 \section{Introduction}
 
-A robot that touches its surroundings, or works next to people,
-should not hold its position rigidly: a stiff position controller
-pressed against a surface turns a small position error into a large
-contact force. \emph{Impedance control}~\cite{hogan1985impedance}
-instead prescribes how the robot yields: under a push it should move
-like a spring of chosen stiffness and return when released.
+Impedance control specifies how a robot moves in response to
+contact~\cite{hogan1985impedance}. A prescribed static stiffness
+relates an applied torque to the resulting joint displacement once
+the motion settles. For the two-link arm in Fig.~\ref{fig:arm}, the
+design goal is to achieve that torque--displacement relation and
+return the arm to its target after the load is removed.
 
-We pose this as a linear output-feedback design problem for the
-two-link arm of Fig.~\ref{fig:arm} and solve it with the tools of the
-course~\cite{ece717notes}. Sec.~\ref{sec:system} describes the system
-and the objective. Sec.~\ref{sec:model} derives the nonlinear
-state-space model, its equilibria and its linearization at any of
-them. Sec.~\ref{sec:openloop} analyzes the open loop: stability,
-controllability and observability. Sec.~\ref{sec:design} designs the
-controller (LQR gain and Kalman filter) and proves local stability of
-the nonlinear closed loop. Sec.~\ref{sec:results} tests the design on
-the nonlinear model.
+The design uses the linearized arm dynamics and joint-angle
+measurements~\cite{ece717notes}. The linearized model determines the
+feedback and estimator gains. Analysis of the nonlinear closed loop
+establishes local stability, and nonlinear simulations evaluate
+the response to applied loads, encoder noise, and initial offsets.
 
 \section{System Description and Objective}
 \label{sec:system}
 
-\begin{figure}[t]
+\begin{figure}[!b]
     \centering
     \begin{tikzpicture}[scale=0.85,>=Stealth,
         link/.style={very thick},
@@ -148,54 +133,52 @@ the nonlinear model.
       % gravity
       \draw[->] (-1.9,-0.3) -- node[left] {$g$} (-1.9,-1.1);
     \end{tikzpicture}
-    \caption{The two-link arm (adapted from~\cite{underactuated}),
-    drawn at $\thv=(30^\circ,40^\circ)$. Blue: motor torques (control
-    input). Orange: a force at the hand, which acts on the joints as
-    the external torque $\bw$. All symbols are defined in
-    Sec.~\ref{sec:system}.}
+\caption{Two-link arm in the vertical plane (adapted from
+    \cite{underactuated}), shown at $(30^\circ,40^\circ)$. The blue
+    arrows indicate motor torques. The orange arrow indicates an
+    external force at the hand.}
     \label{fig:arm}
 \end{figure}
 
-The arm in Fig.~\ref{fig:arm} moves in a vertical plane under
-gravity $g$. Link~$i\in\{1,2\}$ has length $l_i$ and carries a point
-mass $m_i$ at its far end; the links are otherwise massless and rigid,
-the joints are frictionless, and the motors apply the commanded torque
-instantly. These idealizations keep the model small enough to write
-out every matrix; Sec.~\ref{sec:discussion} discusses what they leave
-out. The \emph{joint angles} are $\theta_1$, the
-angle of link~1 from the downward vertical, and $\theta_2$, the angle
-of link~2 relative to link~1, both counterclockwise; $\thv=(\theta_1,
-\theta_2)=\bzero$ is the arm hanging straight down. We use
-$m_1=m_2=1$~kg, $l_1=l_2=1$~m and $g=9.81$~m/s$^2$ throughout.
+The arm moves in a vertical plane under gravity. Each link is
+rigid and massless, with a point mass $m_i$ at the end of the link
+of length $l_i$. The joints are frictionless, and the actuators
+apply commanded torques instantaneously. Throughout the study,
+$m_1=m_2=1$~kg, $l_1=l_2=1$~m, and $g=9.81$~m/s$^2$.
 
-\textbf{Inputs.} A motor at the shoulder applies the torque $\tau_1$
-to link~1, and a motor at the elbow applies $\tau_2$ between the two
-links. The \emph{control input} $\bu=(\tau_1,\tau_2)\in\mathbb{R}^2$
-(N$\cdot$m) is chosen freely by the controller. The environment acts
-through the \emph{external torque} $\bw=(w_1,w_2)\in\mathbb{R}^2$
-(N$\cdot$m) at the two joints; a force $\mathbf{F}$ at the hand gives
-$\bw=\mathbf{J}(\thv)^{T}\mathbf{F}$, with $\mathbf{J}$ the Jacobian
-of the hand position. The external torque is a disturbance: it is
-unknown to the controller and cannot be chosen.
+Both joint angles are positive counterclockwise. The shoulder angle
+$\theta_1$ is measured from the downward vertical, and the elbow
+angle $\theta_2$ is measured relative to the first link. The arm
+hangs straight down at $\thv=(\theta_1,\theta_2)=\bzero$.
 
-\textbf{Output.} Encoders measure the two joint angles, so the
-output is $\by=\thv$. The joint velocities are not measured.
+\textbf{Motor torque.} The control input $\bu=(\tau_1,\tau_2)$
+contains the shoulder and elbow torques in N$\cdot$m.
 
-\textbf{Objective.} Let $\thv_d=(\pi/3,\pi/3)$ be the target pose:
-the hand is at shoulder height, 1.73~m from the shoulder, with the
-forearm $30^\circ$ above horizontal. Using only $\by$, we want a
-controller such that
+\textbf{External torque.} The disturbance $\bw=(w_1,w_2)$ contains
+the external torque at each joint in N$\cdot$m. A force $\mathbf{F}$
+at the hand produces $\bw=\mathbf{J}(\thv)^T\mathbf{F}$, where
+$\mathbf{J}$ is the Jacobian of the hand position. The controller
+does not measure $\bw$.
+
+\textbf{Measurements.} The two encoders provide the joint angles
+$\by=\thv$. The controller estimates joint velocities from these
+measurements.
+
+\subsection{Design objectives}
+
+The target is $\thv_d=(\pi/3,\pi/3)$. At this pose the hand is at
+shoulder height, 1.73~m from the shoulder, and the forearm is
+$30^\circ$ above horizontal. Using only the encoder measurements,
+the controller must meet two objectives.
 \begin{itemize}
-\item[(O1)] with $\bw=\bzero$, the closed loop has an equilibrium in
-which the arm is at rest at the target, $\bx=(\thv_d,\bzero)$, and this
-equilibrium is locally asymptotically stable;
-\item[(O2)] the arm yields to a constant external torque
-$\bw(t)=\bar\bw$ like a spring: every solution of the closed loop
-linearized at the equilibrium of (O1) converges to the rest state
-$\thv=\thv_d+\bS^{-1}\bar\bw$, $\thvd=\bzero$, where the invertible
-stiffness matrix $\bS\in\mathbb{R}^{2\times2}$ satisfies
-$\|\bS-s_0\bI\|_2\le0.05\,s_0$ with $s_0=100$~N$\cdot$m/rad. Then a
-10~N$\cdot$m push moves a joint by about 0.1~rad.
+\item[(O1)] With zero external torque, the arm at rest at $\thv_d$
+is a locally asymptotically stable equilibrium of the closed loop.
+\item[(O2)] Under a constant external torque $\bar\bw$, all solutions
+of the closed loop linearized at the equilibrium in (O1) converge
+to $\thv=\thv_d+\bS^{-1}\bar\bw$ and $\thvd=\bzero$. The static joint
+stiffness $\bS$ must satisfy $\|\bS-s_0\bI_2\|_2\leq 0.05s_0$,
+where $s_0=100$~N$\cdot$m/rad. This corresponds to approximately
+0.1~rad of displacement under 10~N$\cdot$m of applied joint torque.
 \end{itemize}
 
 \section{Model}
@@ -231,13 +214,10 @@ invertible, for every $\thv$.
 
 \subsection{State-space model}
 
-Because~\eqref{eq:eom} is second order, the angles and velocities
-at time $t$, together with the inputs after $t$, determine the
-motion after $t$. We therefore take the \emph{state}
-$\bx=(x_1,x_2,x_3,x_4)\coloneqq(\theta_1,\theta_2,\dot\theta_1,
-\dot\theta_2)\in\mathbb{R}^4$ and write $\xt=(x_1,x_2)$ and
-$\xv=(x_3,x_4)$ for its angle and velocity parts. Solving~\eqref{eq:eom}
-for $\thvdd$ gives the state-space model
+Define the state by stacking the joint angles and velocities,
+$\bx=(\theta_1,\theta_2,\dot\theta_1,\dot\theta_2)\in\mathbb{R}^4$,
+with angle block $\xt=(x_1,x_2)$ and velocity block $\xv=(x_3,x_4)$.
+Solving~\eqref{eq:eom} for the acceleration gives
 \begin{equation}
 \dot\bx=\mathbf{f}(\bx,\bu,\bw)\coloneqq
 \begin{bmatrix}\xv\\
@@ -245,9 +225,8 @@ for $\thvdd$ gives the state-space model
 \by=\bC\bx,
 \label{eq:f}
 \end{equation}
-where $\mathbf{h}(\bx,\bu,\bw)\coloneqq-\bc(\xt,\xv)+\tg(\xt)+\bu+\bw$
-and $\bC=[\bI_2\ \ \bzero_{2\times2}]$ (there is no feedthrough). The
-model has two inputs: the control $\bu$ and the disturbance $\bw$.
+where $\mathbf{h}=-\bc(\xt,\xv)+\tg(\xt)+\bu+\bw$ and
+$\bC=[\bI_2\ \ \bzero_{2\times2}]$.
 
 \subsection{Equilibria}
 \label{sec:equilibria}
@@ -311,8 +290,8 @@ With $\bar\bM=\bM(\bar\thv)$ and $\bar\bG=\bG(\bar\thv)$,
 \bB=\bE=\begin{bmatrix}\bzero\\ \bar\bM^{-1}\end{bmatrix}.
 \label{eq:AB}
 \end{equation}
-We checked~\eqref{eq:AB} against numerical Jacobians of~\eqref{eq:f}
-at 100 random equilibria. For our arm the two equilibria give
+Numerical Jacobians at 100 randomly sampled equilibria agree
+with~\eqref{eq:AB}. For the two poses studied here,
 \begin{align*}
 \bar\thv=\bzero:\ \ &
 \bar\bM^{-1}\bar\bG=g\begin{bmatrix}-1&1\\1&-3\end{bmatrix},\
@@ -325,100 +304,66 @@ at 100 random equilibria. For our arm the two equilibria give
 \section{Open-Loop Analysis}
 \label{sec:openloop}
 
-We ask whether the arm needs feedback and whether linear output
-feedback can provide it.
-
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{figures/openloop.pdf}
-\caption{Open loop: does the linearization predict the nonlinear arm?
-(a) Hanging pose with the motors off, released from rest at
-$\thv=(a,0)$; $\theta_1$ is divided by $a$, so the linearization gives
-one curve for every $a$. For $a=0.1$~rad the curves differ by at most
-1.4~mrad in 10~s; for $a=1$~rad the nonlinear arm swings more slowly.
-Neither decays. (b) Target pose with the constant torque $\bar\bu$,
-released 0.01~rad from $\thv_d$. The deviation
-$\delta\thv=\thv-\thv_d$ grows as $e^{2.29t}$; the difference
-between the two models grows twice as fast on this log scale.}
+\caption{Open-loop response near the two equilibria. (a) Releases
+from rest at $\thv=(a,0)$ with zero motor torque. Dividing $\theta_1$
+by $a$ gives a common linear prediction across release angles.
+(b) Growth of the joint-angle deviation after a 0.01~rad perturbation
+from the target pose under constant gravity-balancing torque.}
 \label{fig:openloop}
 \end{figure}
 
 \subsection{Hanging pose with the motors off}
 \label{sec:hanging}
 
-At $\bar\thv=\bzero$, $\bar\bu=\bzero$, the characteristic polynomial
-of $\bA$ is $\lambda^4+4g\lambda^2+2g^2$, with roots
-$\pm j2.40$ and $\pm j5.79$~s$^{-1}$. The four eigenvalues are distinct,
-so $\bA$ is diagonalizable and every Jordan block is $1\times1$. Since
-all eigenvalues have zero real part, the linearization is Lyapunov
-stable but not asymptotically stable~\cite{ece717notes}: each mode
-oscillates with constant amplitude, at 2.40 or 5.79~rad/s.
+At the hanging pose with zero motor torque, the characteristic
+polynomial is $\lambda^4+4g\lambda^2+2g^2$. Its four distinct roots
+are $\pm j2.40$ and $\pm j5.79$~s$^{-1}$, so each Jordan block is
+$1\times1$. The modes oscillate at constant amplitude, and the
+linearization is Lyapunov stable without asymptotic
+convergence~\cite{ece717notes}.
 
-This does not settle the stability of the nonlinear arm. We use the
-following linearization theorem, stated in~\cite{ece717notes} with the
-Hartman--Grobman theorem: if $\mathbf{f}(\bar\bx)=\bzero$ and
-$\bA=\partial\mathbf{f}/\partial\bx(\bar\bx)$, then $\bar\bx$ is locally
-exponentially stable if every eigenvalue of $\bA$ has negative real
-part, and unstable if some eigenvalue has positive real part. Here all
-eigenvalues have zero real part, so the theorem does not decide, and
-we apply Lyapunov's
-theorem~\cite{ece717notes} directly with the total energy, the
-kinetic plus the potential energy relative to the hanging pose,
+The linearization theorem gives local exponential stability when all
+Jacobian eigenvalues have negative real parts, and instability when
+any eigenvalue has a positive real part~\cite{ece717notes}. With all
+four eigenvalues on the imaginary axis, the nonlinear hanging pose
+requires a separate argument.
+
+Use the total mechanical energy relative to the hanging pose,
 \[
 \begin{aligned}
 \mathcal{V}(\bx)&=\tfrac12\xv^{T}\bM(\xt)\xv\\
-&\quad+g\big[b_1(1-\cos x_1)+b_2\big(1-\cos(x_1+x_2)\big)\big],
+&\quad+g\big[b_1(1-\cos x_1)+b_2(1-\cos(x_1+x_2))\big].
 \end{aligned}
 \]
-on the open set $\mathcal{S}=\{\bx:|x_1|<\pi,\ |x_1+x_2|<\pi\}$, which
-contains $\bar\bx=\bzero$.
-(i) $\mathcal{V}(\bzero)=0$. For $\bx\in\mathcal{S}$ the potential term
-is positive unless $x_1=x_1+x_2=0$, i.e.\ $\xt=\bzero$, and the kinetic
-term is positive unless $\xv=\bzero$ because $\bM\succ0$; so
-$\mathcal{V}(\bx)>0$ on $\mathcal{S}\setminus\{\bzero\}$.
-(ii) The derivative of $\mathcal{V}$ along solutions is
-$\dot{\mathcal{V}}(\bx)=\nabla\mathcal{V}(\bx)^{T}\mathbf{f}(\bx,\bzero,\bzero)$.
-With $\partial\mathcal{U}/\partial\thv=-\tg$,
-\[
-\begin{aligned}
-\dot{\mathcal{V}}&=\xv^{T}\bM\dot\bx_v+\tfrac12\xv^{T}\dot\bM\xv
--\tg^{T}\xv\\
-&=-\xv^{T}\bc+\tfrac12\xv^{T}\dot\bM\xv,
-\end{aligned}
-\]
-using $\bM\dot\bx_v=-\bc+\tg$ from~\eqref{eq:f} and
-\[
-\dot\bM=\frac{\partial\bM}{\partial x_2}\,x_4=-a_3x_4\sin x_2
-\begin{bmatrix}2&1\\1&0\end{bmatrix}.
-\]
-From the expressions above, $\xv^{T}\bc=-a_3\sin x_2\,x_3x_4(x_3+x_4)$ and
-also $\tfrac12\xv^{T}\dot\bM\xv=-a_3\sin x_2\,x_3x_4(x_3+x_4)$. Hence
-$\dot{\mathcal{V}}(\bx)=0$ for every $\bx$, so the hanging equilibrium
-of the nonlinear arm is Lyapunov stable. It is not asymptotically
-stable: along any solution starting in
-$\mathcal{S}\setminus\{\bzero\}$, $\mathcal{V}$ keeps its positive
-initial value, so the solution cannot converge to $\bzero$. Physically,
-energy is conserved and the released arm never comes to rest.
+On the neighborhood $|x_1|<\pi$, $|x_1+x_2|<\pi$, the potential
+term vanishes only at $\xt=\bzero$. Since $\bM\succ0$, the kinetic
+term vanishes only at $\xv=\bzero$. Thus $\mathcal V(\bzero)=0$
+and $\mathcal V$ is positive at every other state in this neighborhood.
 
-Fig.~\ref{fig:openloop} compares the two models from the same initial
-state. The nonlinear model~\eqref{eq:f} is integrated numerically by an
-adaptive eighth-order Runge--Kutta method (relative tolerance
-$10^{-11}$); the linearization~\eqref{eq:lin} is solved exactly,
-$\delta\bx(t)=e^{\bA t}\delta\bx(0)$. In Fig.~\ref{fig:openloop}(a),
-after a release from rest, neither model decays, and the energy of the
-nonlinear simulation is constant to within $10^{-9}$~J. For a 0.1~rad
-release the two models differ by at most 1.4\% of the release angle
-over 10~s, which is invisible at the scale of the plot. The match is
-this close because the arm is symmetric about the vertical:
-$\mathbf{f}(-\bx,\bzero,\bzero)=-\mathbf{f}(\bx,\bzero,\bzero)$, so the
-Taylor expansion of $\mathbf{f}$ at $\bzero$ has no second-order terms,
-and the solution from $-\bx(0)$ is the negative of the solution from
-$\bx(0)$. Over a fixed time interval the error of the linearization is
-therefore of third order in the release angle: 0.17, 1.37 and
-10.9~mrad over 10~s for releases of 0.05, 0.1 and 0.2~rad, about eight
-times larger for each doubling. For a 1~rad release the nonlinear arm
-swings at about 2.3~rad/s instead of 2.40~rad/s and drifts out of
-phase.
+Under zero motor and external torque, \eqref{eq:eom} gives
+\[
+\dot{\mathcal V}=-\xv^T\bc+\tfrac12\xv^T\dot\bM\xv,\qquad
+\dot\bM=-a_3x_4\sin x_2\begin{bmatrix}2&1\\1&0\end{bmatrix}.
+\]
+Both $\xv^T\bc$ and $\tfrac12\xv^T\dot\bM\xv$ equal
+$-a_3\sin x_2\,x_3x_4(x_3+x_4)$. Hence $\dot{\mathcal V}=0$, and
+Lyapunov's direct method gives stability. A trajectory with positive
+initial energy retains that energy and cannot converge to the origin.
+
+Figure~\ref{fig:openloop}(a) compares releases from rest using an
+adaptive eighth-order Runge--Kutta solver for~\eqref{eq:f} (relative
+tolerance $10^{-11}$) and the exact linear solution
+$\delta\bx(t)=e^{\bA t}\delta\bx(0)$. The nonlinear energy varies by
+less than $10^{-9}$~J. The maximum joint angle errors over 10~s
+are 0.17, 1.37, and 10.9~mrad for releases of 0.05, 0.1, and 0.2~rad,
+respectively. The near-eightfold increase per doubling is consistent
+with the cubic leading error: the vector field is odd about the
+hanging state, so the quadratic Taylor term vanishes. At 1~rad, the
+nonlinear arm swings at about 2.3~rad/s and drifts out of phase with
+the linear prediction.
 
 \subsection{Target pose with a constant holding torque}
 \label{sec:target_ol}
@@ -464,7 +409,7 @@ Following~\cite{ece717notes} we steer $\bx$ to the equilibrium
 $\bar\bx$ with the input $\bu=\bar\bu+\bK\,\delta\hat\bx$, where
 $\delta\hat\bx$ is an estimate of $\delta\bx$ from the measured angles.
 
-\subsection{State feedback by LQR}
+\subsection{LQR state feedback}
 \label{sec:lqr}
 
 The gain $\bK$ minimizes
@@ -481,10 +426,11 @@ $\bA^{T}\bP+\bP\bA+\bQ-\bP\bB\bR^{-1}\bB^{T}\bP=\bzero$ has a unique
 solution $\bP\succ0$, and $\bK=-\bR^{-1}\bB^{T}\bP$ makes $\bA+\bB\bK$
 Hurwitz~\cite{ece717notes}. We obtain
 \[
-\bK=\begin{bmatrix}-95.3&-2.0&-28.7&-6.5\\-7.8&-105.1&-7.8&-16.5\end{bmatrix},
+\bK=\begin{bmatrix}-95.3&-2.0&-28.7&-6.5\\-7.8&-105.1&-7.8&-16.5\end{bmatrix}.
 \]
-in N$\cdot$m/rad (first two columns) and N$\cdot$m$\cdot$s/rad, with
-closed-loop eigenvalues $-3.47\pm j3.12$, $-11.0$ and $-24.0$~s$^{-1}$.
+The position and velocity gains have units of N$\cdot$m/rad and
+N$\cdot$m$\cdot$s/rad, respectively. The eigenvalues of
+$\bA+\bB\bK$ are $-3.47\pm j3.12$, $-11.0$ and $-24.0$~s$^{-1}$.
 The slowest pair has damping ratio 0.74, and its envelope decays as
 $e^{-3.47t}$ (time constant 0.29~s).
 
@@ -506,8 +452,8 @@ $\delta\thv=\bS^{-1}\bar\bw$. For our design
 \[
 \bS=\begin{bmatrix}100.2&-2.9\\2.9&100.2\end{bmatrix}\ \mathrm{N\cdot m/rad},
 \]
-so $\|\bS-s_0\bI\|_2=0.029\,s_0$, within the tolerance of (O2). This is
-no accident: for one joint modeled as $m\ddot q=u$, LQR with weights
+so $\|\bS-s_0\bI\|_2=0.029\,s_0$, within the tolerance of (O2). The weight ratio follows from a single-joint model $m\ddot q=u$.
+With weights
 $q_\theta$ and $r$ gives exactly
 $K_1=-\sqrt{q_\theta/r}=-\Delta_u/\Delta_\theta$ for every $m$, so the
 ratio $\Delta_u/\Delta_\theta=s_0$ sets the stiffness. Coupling and
@@ -571,15 +517,15 @@ has a unique solution $\bP_o\succeq0$, positive definite by the
 controllability, and $\bL=-\bP_o\bC_a^{T}\bV^{-1}$ makes
 $\bA_a+\bL\bC_a$ Hurwitz. Its eigenvalues are $-6.47\pm j11.2$,
 $-12.9$, $-14.9\pm j25.8$ and $-29.8$~s$^{-1}$; the slowest decays
-1.9 times faster than the slowest controller mode. The filter is
+1.9 times faster than the slowest controller mode. The resulting estimator is
 \begin{equation}
 \dot{\hat\bz}=\bA_a\hat\bz+\bB_a\delta\bu+\bL(\bC_a\hat\bz-\delta\by),
 \qquad \hat\bz=(\delta\hat\bx,\hat\bw).
 \label{eq:filter}
 \end{equation}
-We do not feed $\hat\bw$ back: cancelling the push would make the arm
-rigid and violate (O2). The estimate $\hat\bw$ is a by-product, a
-measurement of the contact torque without a force sensor.
+The controller feeds back only the estimated plant state.
+The torque estimate helps the filter account for the applied load
+while allowing the arm to deflect as required by (O2).
 
 \subsection{Closed loop and stability}
 \label{sec:closedloop}
@@ -635,128 +581,117 @@ $\delta\dot\bx=(\bA+\bB\bK)\delta\bx+\bB\bK(\delta\hat\bx-\delta\bx)
 +\bE\bar\bw$ with $\bA+\bB\bK$ Hurwitz and
 $\delta\hat\bx-\delta\bx\to\bzero$, every solution converges to the
 state-feedback equilibrium $\delta\thv=\bS^{-1}\bar\bw$,
-$\delta\thvd=\bzero$ of~\eqref{eq:S}, so (O2) holds with output
-feedback too.
+$\delta\thvd=\bzero$ of~\eqref{eq:S}, which establishes (O2) for output feedback.
 
 \section{Simulation Results}
 \label{sec:results}
 
-Every scenario is simulated twice with the same filter~\eqref{eq:filter}
-and the same control law. In the \emph{nonlinear} simulation the
-plant is the full model~\eqref{eq:f}; in the \emph{linear prediction}
-it is replaced by the linearization~\eqref{eq:lin} at $\thv_d$. Both are
-integrated with the classical Runge--Kutta method and a fixed 1~ms
-step; the filter is integrated with the same step, with the
-measurement held constant over each step. Where stated, independent
-Gaussian noise of standard deviation $10^{-3}$~rad is added to each
-sample of the measured angles (consistent with $\bV$); the linear
-prediction is noise free. Fig.~\ref{fig:push} and Table~\ref{tab:filters}
-test (O2) and the filter; Fig.~\ref{fig:offsets} tests how far the
-local result (O1) extends.
+The simulations compare two plants under the same controller: the
+nonlinear dynamics~\eqref{eq:f} and the target-pose
+linearization~\eqref{eq:lin}. Both plants and their filters use a
+fixed-step, fourth-order Runge--Kutta solver with a 1~ms step.
+The filter holds the angle measurement constant within each step.
+Where indicated, each nonlinear encoder sample includes independent
+Gaussian noise with a standard deviation of $10^{-3}$~rad.
+The linear reference simulations are noise-free.
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{figures/push.pdf}
-\caption{Does the arm yield like the designed spring? The arm rests at
-$\thv_d$ and the external torque $\bar\bw=(5,-3)$~N$\cdot$m acts from
-1~s to 4~s; the angle measurements carry encoder noise. (a) Joint
-deflection: nonlinear simulation (colored), linear prediction
-(dashed), and the static value $\bS^{-1}\bar\bw$ from~\eqref{eq:S}
-(dotted). (b) The filter's estimate $\hat\bw$ of the external torque.
-(c) The elbow velocity, which is not measured, and its estimate.}
+\caption{Response to a $(5,-3)$~N$\cdot$m joint torque applied from
+1 to 4~s. The nonlinear simulation includes encoder noise.
+(a) Joint deflection from the target pose, with the linear
+prediction and predicted static deflection. (b) Applied torque and
+its estimate. (c) Elbow velocity and its estimate.}
 \label{fig:push}
 \end{figure*}
 
-\subsection{Response to a push}
+\subsection{Response to an applied torque}
 
-In Fig.~\ref{fig:push} the arm rests at $\thv_d$ and the external
-torque $\bar\bw=(5,-3)$~N$\cdot$m acts from 1~s to 4~s. Over the last
-0.5~s of the push the mean deflection is $(49.3,-31.3)$~mrad, against
-$\bS^{-1}\bar\bw=(49.0,-31.3)$~mrad from~\eqref{eq:S}: the arm behaves
-as the designed spring. The nonlinear simulation and the linear
-prediction differ by at most 0.57~mrad, 1.1\% of the peak deflection,
-because the deflection is small. The estimate $\hat\bw$ stays within
-10\% of $\bar\bw$ from 0.25~s after the push begins and averages
-$(5.03,-3.00)$~N$\cdot$m, so the filter measures the push. The
-velocity estimate lags the true velocity when the push starts or
-stops (by up to 0.34~rad/s), because the filter's model predicts
-$\dot\bw=\bzero$ and learns of the jump in $\bw$ only through the
-angles; the error then decays with the filter eigenvalues. Once the
-push ends at 4~s, the deflection falls below 2\% of
-$\|\bS^{-1}\bar\bw\|$ within 1.03~s and stays there. Encoder noise
-makes the torque fluctuate by 0.07 and
-0.09~N$\cdot$m RMS at the two joints.
+During the last 0.5~s of the push in Fig.~\ref{fig:push}, the arm's
+mean deflection is $(49.3,-31.3)$~mrad. The predicted static
+deflection is $\bS^{-1}\bar\bw=(49.0,-31.3)$~mrad. Across the
+run, the nonlinear and linear angle responses differ by at most
+0.57~mrad, or 1.1\% of the peak deflection.
+
+Both torque estimates enter a 10\% band around their applied
+values within 0.25~s of the onset and stay there through the push.
+Over the final 0.5~s they average $(5.03,-3.00)$~N$\cdot$m. The
+velocity estimation error peaks at 0.34~rad/s near the load
+transitions. The filter's constant-torque model detects those
+changes through the angle measurements.
+
+After release, the deflection settles within 2\% of the predicted
+static deflection magnitude in 1.03~s. A separate noise-only run
+gives RMS motor torque fluctuations of $(0.07,0.09)$~N$\cdot$m.
 
 \begin{table}[t]
 \centering
-\caption{Filter design and stiffness. Same LQR gain in every row.
-First row: Kalman filter on $(\bA,\bC)$ with $\bW=10^{-3}\bE\bE^{T}$;
-other rows: augmented filter~\eqref{eq:filter}. Static deflection under $\bar\bw=(5,-3)$~N$\cdot$m (nonlinear
-simulation, after 6~s; target $\bS^{-1}\bar\bw=(49.0,-31.3)$~mrad) and
-RMS torque fluctuation caused by encoder noise.}
+\caption{Filter comparison at a fixed LQR gain. Deflections come
+from a 6~s simulation with a $(5,-3)$~N$\cdot$m load. The
+linear static prediction is $(49.0,-31.3)$~mrad. RMS motor torque
+fluctuations come from a separate encoder-noise run.}
+
 \label{tab:filters}
 \footnotesize
-\setlength{\tabcolsep}{3pt}
+\setlength{\tabcolsep}{2.5pt}
+\renewcommand{\arraystretch}{1.18}
 \begin{tabular}{@{}lcccc@{}}
 \toprule
-Filter model & $q_w$ & slowest filter & deflection & RMS torque \\
- & (N$^2$m$^2$/s) & eigenvalue (s$^{-1}$) & (mrad) & (N$\cdot$m) \\
+Filter & $q_w$ & Slowest mode & Deflection & RMS torque \\
+ & (N$^2$m$^2$/s) & (s$^{-1}$) & (mrad) & (N$\cdot$m) \\
 \midrule
-$(\bA,\bC)$ only & -- & $-10.4\pm j10.4$ & $(91.7,-67.2)$ & $(0.05,0.10)$ \\
-augmented & 0.01 & $-4.41\pm j7.63$ & $(49.2,-31.3)$ & $(0.04,0.05)$ \\
-augmented & 0.1 & $-6.47\pm j11.2$ & $(49.2,-31.3)$ & $(0.07,0.09)$ \\
-augmented & 1 & $-9.49\pm j16.4$ & $(49.2,-31.3)$ & $(0.12,0.16)$ \\
+Plant only & -- & $-10.4\pm j10.4$ & $(91.7,-67.2)$ & $(0.05,0.10)$ \\
+Augmented & 0.01 & $-4.41\pm j7.63$ & $(49.2,-31.3)$ & $(0.04,0.05)$ \\
+Augmented & 0.1 & $-6.47\pm j11.2$ & $(49.2,-31.3)$ & $(0.07,0.09)$ \\
+Augmented & 1 & $-9.49\pm j16.4$ & $(49.2,-31.3)$ & $(0.12,0.16)$ \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\subsection{Why augment the filter, and how to choose $q_w$}
+\subsection{Filter comparison and process weight}
 
-Table~\ref{tab:filters} compares filter designs. The first row uses a
-Kalman filter on $(\bA,\bC)$ with process weight $\bW=10^{-3}\bE\bE^{T}$.
-Although its slowest eigenvalue is faster than that of our design, the
-arm deflects 1.9 and 2.1 times as far as $\bS^{-1}\bar\bw$ at the two
-joints under the constant push: the stiffness the environment feels is
-about half the designed one. With the augmented filter the static
-deflection equals $\bS^{-1}\bar\bw$ for every $q_w$, as Sec.~\ref{sec:closedloop}
-predicts (the remaining 0.2~mrad comes from the nonlinearity). The
-weight $q_w$ trades speed against noise, as the Kalman-filter
-interpretation says: raising $q_w$ from 0.01 to 1 moves the slowest
-filter eigenvalue from $-4.41$ to $-9.49$~s$^{-1}$ but triples the
-torque noise. We chose $q_w=0.1$ so that the filter is about twice as
-fast as the controller.
+Table~\ref{tab:filters} compares a plant-only filter with the
+torque-augmented design. The plant-only filter uses process
+weight $\bW=10^{-3}\bE\bE^T$. With that filter, the two joints
+deflect 1.9 and 2.1 times as far as predicted by $\bS^{-1}\bar\bw$.
+The augmented filter keeps both static deflections within 0.23~mrad
+of the linear prediction for all three values of
+$q_w$.
+
+Increasing $q_w$ from 0.01 to 1 changes the real part of the slowest
+filter eigenvalue from $-4.41$ to $-9.49$~s$^{-1}$ and roughly
+triples the motor torque fluctuations. The selected $q_w=0.1$ makes
+the slowest filter mode decay about 1.9 times as fast as the slowest
+state-feedback mode.
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{figures/offsets.pdf}
-\caption{How far does the local stability result extend? The arm starts
-at rest at $\thv_d+a(-1,-1)/\sqrt2$ with the filter at $\hat\bz=\bzero$;
-no noise, no push. (a) Elbow deviation divided by $a$; the linear
-prediction is the same curve for every $a$. (b) Largest difference
-between the nonlinear simulation and the linear prediction over 4~s;
-the line has slope 2.}
+\caption{Noise-free recovery after a release from rest at
+$\thv_d+a(-1,-1)/\sqrt2$, with $\hat\bz(0)=\bzero$ and zero
+external torque. (a) Elbow deviation divided by the initial offset
+magnitude $a$. (b) Maximum difference between the nonlinear
+and linear responses over 4~s. The reference line has slope~2.}
 \label{fig:offsets}
 \end{figure}
 
-\subsection{Larger deviations}
+\subsection{Recovery from initial offsets}
 
-Fig.~\ref{fig:offsets} starts the arm at rest at distance $a$ from
-$\thv_d$, toward the hanging pose, with the filter initialized at
-$\hat\bz=\bzero$, i.e.\ believing the arm is at the target. The linear
-prediction scales with $a$, so it gives a single curve in
-Fig.~\ref{fig:offsets}(a). For $a=0.1$~rad the nonlinear response
-follows it closely; for $a=0.5$ and 1~rad it departs from it during
-the first 0.3~s, while the filter converges. In every case the arm
-reached $\thv_d$ (within $10^{-6}$~rad after 4~s), for $a$ up to
-1.5~rad. This is a simulation result for these initial states, not a
-guarantee: the stability proof is local. The largest difference
-between the two models grows as $a^2$ (fitted log-log slope 2.00,
-Fig.~\ref{fig:offsets}(b)), as expected for the error of a first-order
-Taylor approximation. The torques also grow: the peak of
-$|\bu-\bar\bu|$ is 29, 148 and 304~N$\cdot$m for $a=0.1$, 0.5 and
-1~rad, far beyond a typical motor for the larger offsets. The design
-is therefore suited to holding a pose and yielding to moderate
-pushes, not to moving the arm over large distances.
+The arm starts at rest at distance $a$ from the target, in the
+direction of the hanging pose. The filter starts at the target
+estimate. For $a=0.1$~rad the nonlinear response closely follows
+the linear prediction. The 0.5 and 1~rad releases show a larger
+difference during the first 0.3~s (Fig.~\ref{fig:offsets}(a)).
+
+For all tested releases through $a=1.5$~rad, the final angle error
+after 4~s is less than $10^{-6}$~rad. The stability proof applies
+locally, and these simulations cover the stated release direction.
+For offsets through 0.38~rad, the fitted log--log slope of the
+maximum nonlinear--linear difference is 2.00, consistent with
+quadratic approximation error (Fig.~\ref{fig:offsets}(b)). Peak motor
+torque deviations reach 29, 148, and 304~N$\cdot$m for releases of
+0.1, 0.5, and 1~rad, respectively.
 
 \section{Discussion and Limitations}
 \label{sec:discussion}
@@ -768,36 +703,33 @@ from the nominal design, so that only $\bar\bu$ is wrong. The gravity
 mismatch at $\thv_d$ then acts like a constant external torque $(-1.70,-0.85)$~N$\cdot$m: in simulation the arm
 settles $(-17.1,-8.0)$~mrad from $\thv_d$, which is $\bS^{-1}$ times
 this torque, and the filter reports $\hat\bw=(-1.69,-0.85)$~N$\cdot$m.
-The error thus appears as a measured, explainable offset.
+The filter therefore interprets gravity-model error as external torque.
 
-\textbf{Physical effects left out.} The model has no friction, no
+\textbf{Actuator and modeling assumptions.} The model has no friction, no
 actuator limits and no delays, and the noise is white. Large offsets
 need large torques (Sec.~\ref{sec:results}), so a real arm would need
 saturation-aware design or a planned trajectory.
 
-\textbf{Joint versus hand stiffness.} The stiffness $\bS$ is defined
-at the joints. For small motions a hand stiffness
-$\mathbf{J}^{-T}\bS\mathbf{J}^{-1}$ results, which depends on the pose;
-designing it directly would require a model in hand coordinates.
+\begin{samepage}
+\textbf{Hand stiffness.} For small motions with invertible $\mathbf{J}$, the joint stiffness
+$\bS$ gives the pose-dependent hand stiffness
+$\mathbf{J}^{-T}\bS\mathbf{J}^{-1}$.
 
 \section{Conclusion}
 
-We modeled a two-link arm in state-space form, showed that every pose
-is an equilibrium for a suitable constant torque, and linearized at an
-arbitrary one. At the hanging pose the linearization is Lyapunov
-stable but not asymptotically stable, and an energy Lyapunov function
-shows the same for the nonlinear arm; at the target pose the arm is
-unstable. Because the linearization is controllable and observable at
-every pose, an LQR gain and a Kalman filter exist. The LQR weights set
-the stiffness through $\Delta_u/\Delta_\theta$; augmenting the filter
-with the external torque keeps that stiffness under output feedback
-and yields an estimate of the contact torque. The separation principle
-and the linearization theorem give local exponential stability of
-the nonlinear closed loop, and nonlinear simulations with encoder noise
-confirm the predicted stiffness to within 1\% and show that the error
-of the linear model grows with the square of the distance from the
-target.
+The LQR controller and torque-augmented Kalman filter stabilize the
+two-link arm locally at the target using joint-angle measurements.
+The designed static joint stiffness is within 2.9\% of the
+$100$~N$\cdot$m/rad target in the induced 2-norm. In the simulated push
+with encoder noise, the final mean joint deflections agree with the
+static linear prediction to within 1\% at both joints. The torque-augmented filter preserves the designed
+stiffness under a constant load. Larger release tests illustrate
+actuator demand: the 1~rad release required a peak torque deviation
+of 304~N$\cdot$m in the idealized model.
 
+\par\end{samepage}
+
+\newpage
 \bibliographystyle{IEEEtran}
 \bibliography{mybibfile}
 
